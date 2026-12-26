@@ -4,7 +4,7 @@
 
 在本分支构建的程序中，启用 `dns.public_direct` 后，专网客户端继续按规则分流，其他 DoT 来源对未拦截的 IPv4 域名返回上游地址。默认关闭。请先确认专网与 Wi-Fi 的来源地址可区分。详见[配置说明](docs/INSTALL.md#本地扩展--android-常开私人-dns)。
 
-> 安装和源码升级使用本仓库。首次安装需要 Git 和 Go 1.23 或更高版本，确保 root 可以运行这两个命令。手机在 Wi-Fi 下仍需能连接 DoT 服务。
+> 安装和更新使用本仓库的 GitHub Releases。Debian 12/13 首次安装自动补齐 Git 和 Go。手机在 Wi-Fi 下仍需能连接 DoT 服务。
 
 ## 上游项目 5GPN-X
 
@@ -17,7 +17,7 @@
 
 > **首次跨内核升级**：旧版 Bot 无法安装 systemd 模板，先用新版 `5gpn-ctl --prepare-mihomo` 预检，详见 [迁移说明](docs/INSTALL.md#首次迁移到-mihomo)。
 
-> 当前架构：全量 Go 实现，单模块、多二进制部署（`5gpn-go` 与 `5gpn-ctl`）。Go 网关直接接管入站流量（TCP/QUIC），Mihomo 只做每出口一个 SOCKS5 协议桥，不用 TUN、不用 mihomo。旧 Shell/Python 实现已退役；`install.sh` 从本仓库源码编译安装器。Web 面板和广告拦截不在本项目范围内。
+> 当前架构：全量 Go 实现，单模块、多二进制部署（`5gpn-go` 与 `5gpn-ctl`）。Go 网关直接接管入站流量（TCP/QUIC），Mihomo 只做每出口一个 SOCKS5 协议桥，不用 TUN、不用 mihomo。旧 Shell/Python 实现已退役；`install.sh` 下载并校验本仓库预编译的安装器。Web 面板和广告拦截不在本项目范围内。
 
 > [!IMPORTANT]
 > 本项目适用于合法的企业专网、定向内网卡、测试和学习场景。它不是通用 VPN，也不会替代客户端网络接入条件。
@@ -35,10 +35,10 @@
 
 ### 2. 首次安装
 
-从本仓库 main 分支安装（需 Git 和 Go 1.23+）：
+Debian 12/13 使用 root 运行下面一条命令，按提示输入域名。请先将域名 A 记录指向 VPS 并放行所需端口。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | sudo bash
+(command -v curl >/dev/null && test -s /etc/ssl/certs/ca-certificates.crt || (apt-get update && apt-get install -y curl ca-certificates)) && bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | bash'
 ```
 
 按提示输入 4 项安装信息（网关域名、证书邮箱、Telegram Bot Token、管理员数字 ID；邮箱、Token、管理员 ID 可留空）。落地节点不在提问里，只接受环境变量 `PGW_NODE`（填了会加为 `node1` 出口）；Bot 也可在装完后用 `5gpn-ctl --setup-tgbot` 配置。详细说明、全部提问与无交互安装见 [docs/INSTALL.md](docs/INSTALL.md)。
@@ -120,7 +120,7 @@ sudo /opt/5gpn/bin/5gpn-ctl -ios
 ## 升级与故障排查
 
 ```bash
-sudo /opt/5gpn/bin/5gpn-ctl --upgrade        # 从本仓库源码升级
+sudo /opt/5gpn/bin/5gpn-ctl --upgrade        # 或通过 Bot 检查更新
 sudo systemctl status 5gpn-go 5gpn-tgbot --no-pager -l
 sudo journalctl -u 5gpn-go -u 5gpn-tgbot -n 100 --no-pager
 sudo tail -n 120 /var/log/5gpn-install.log    # 安装或升级失败时

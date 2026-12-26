@@ -13,6 +13,22 @@ import (
 	"github.com/Xiuyixx/5GPN-X/internal/version"
 )
 
+// The one-click installer (install.sh at the repo root) pins the
+// release it installs from. These tests keep the script and the Go
+// self-update backend (updater.go) from silently drifting apart:
+// the tarball / checksums names, the repo, and the version the
+// script installs must match what the updater expects for the same
+// tag, and the pinned commit must be a complete 40-hex SHA.
+//
+// The script is the only shell entry point; its logic is exercised
+// by bash -n / shellcheck, by TestInstallScriptPtyFlow (a real pty
+// run of the interactive prompts, see testdata/pty_install_test.py),
+// and by the behaviour tests the author runs by hand (refusal on an
+// existing install, DOMAIN validation, git and no-git source fetch,
+// SHA256 verification). There is no end-to-end install test: a real
+// install needs a fresh server with a resolvable domain, which CI
+// cannot provide.
+
 func readInstallScript(t *testing.T) string {
 	t.Helper()
 	// internal/install/<this file> -> repo root is two levels up.
@@ -37,6 +53,21 @@ func scriptConst(t *testing.T, script, name string) string {
 	return m[1]
 }
 
+func TestInstallScriptVersionMatches(t *testing.T) {
+	script := readInstallScript(t)
+	if got := scriptConst(t, script, "VERSION"); got != version.Version {
+		t.Fatalf("install.sh VERSION = %q, want the repo version %q (bump both together)", got, version.Version)
+	}
+}
+
+func TestInstallScriptCommitIsFullSHA(t *testing.T) {
+	script := readInstallScript(t)
+	commit := scriptConst(t, script, "COMMIT")
+	if !commitRe.MatchString(commit) {
+		t.Fatalf("install.sh COMMIT = %q, want a complete 40-hex SHA (the commit tag v%s points to)", commit, version.Version)
+	}
+}
+
 func TestInstallScriptRepoMatches(t *testing.T) {
 	script := readInstallScript(t)
 	if got := scriptConst(t, script, "REPO"); got != Repo {
@@ -44,9 +75,27 @@ func TestInstallScriptRepoMatches(t *testing.T) {
 	}
 }
 
-func TestUpdaterReleaseNames(t *testing.T) {
-	ver := version.Version
+// TestInstallScriptAssetNamesMatchUpdater pins the script's release
+// layout to assetNames: the tarball the script downloads for an
+// arch and the checksums file must be exactly the names the
+// updater looks for in the same release.
+func TestInstallScriptAssetNamesMatchUpdater(t *testing.T) {
+	script := readInstallScript(t)
+	ver := scriptConst(t, script, "VERSION")
 	tag := "v" + ver
+
+	// The script builds the names from templates, not literals:
+	// TARBALL="5gpn-x-$VERSION-linux-$ARCH.tar.gz" and
+	// CHECKSUMS="5gpn-x-$VERSION-checksums.txt".
+	if !strings.Contains(script, `TARBALL="5gpn-x-$VERSION-linux-$ARCH.tar.gz"`) {
+		t.Fatal("install.sh does not build the tarball name as 5gpn-x-$VERSION-linux-$ARCH.tar.gz")
+	}
+	if !strings.Contains(script, `CHECKSUMS="5gpn-x-$VERSION-checksums.txt"`) {
+		t.Fatal("install.sh does not build the checksums name as 5gpn-x-$VERSION-checksums.txt")
+	}
+
+	// For the arch this test runs on, the template must expand to
+	// exactly what the updater expects for the same tag.
 	tarball, checksums := assetNames(tag)
 	wantTarball := fmt.Sprintf("5gpn-x-%s-linux-%s.tar.gz", ver, runtime.GOARCH)
 	if tarball != wantTarball {
@@ -57,8 +106,16 @@ func TestUpdaterReleaseNames(t *testing.T) {
 		t.Fatalf("assetNames(%q) checksums = %q, want %q", tag, checksums, wantChecksums)
 	}
 
+	// The release download base URL the script uses must be the
+	// standard GitHub Releases download URL for this repo + tag.
+	if !strings.Contains(script, `BASE_URL="https://github.com/$REPO/releases/download/v$VERSION"`) {
+		t.Fatal("install.sh does not download from https://github.com/$REPO/releases/download/v$VERSION")
+	}
 }
 
+// TestInstallScriptArchMap covers both supported CPU arches: the
+// script must map the machine name to the Go arch the release
+// tarballs are built for, and refuse anything else.
 func TestInstallScriptArchMap(t *testing.T) {
 	script := readInstallScript(t)
 	for _, arch := range []string{"amd64", "arm64"} {
@@ -226,18 +283,6 @@ func TestInstallScriptPromptsInOrder(t *testing.T) {
 	}
 }
 
-func TestInstallScriptBuildsFork(t *testing.T) {
-	script := readInstallScript(t)
-	for _, part := range []string{`URL="https://github.com/$REPO.git"`, `remote get-url origin`, `has uncommitted changes`, `"${COMMIT:-refs/heads/main}"`, `checkout --quiet --detach "$COMMIT"`, `go build -mod=readonly -o "$WORK/5gpn-ctl" ./cmd/5gpn-ctl`, `PGW_COMMIT="$COMMIT"`} {
-		if !strings.Contains(script, part) {
-			t.Errorf("missing source build step %q", part)
-		}
-	}
-	if strings.Contains(script, "Xiuyixx/") || strings.Contains(script, "/releases/download/") {
-		t.Fatal("unexpected bootstrap source")
-	}
-}
-
 // TestInstallScriptPtyFlow runs the committed pty test
 // (testdata/pty_install_test.py), which drives the real install.sh
 // exactly like the user does — the script on stdin through a pipe
@@ -246,6 +291,29 @@ func TestInstallScriptBuildsFork(t *testing.T) {
 // there, and the collected values are confirmed and summarised.
 // It needs python3 and root (or passwordless sudo, as on the
 // ubuntu CI runners); otherwise it skips with a clear reason.
+// TestInstallScriptSourceDirUpdates pins the source-tree reuse rule:
+// a leftover /opt/5gpn-source at another commit (e.g. from a manual
+// install of main) must be updated to the pinned release commit,
+// not rejected — the one-click install has to work on a server
+// that already has a source tree. Only a dirty tree (uncommitted
+// changes) or a non-git directory still refuses.
+func TestInstallScriptSourceDirUpdates(t *testing.T) {
+	script := readInstallScript(t)
+	for _, s := range []string{
+		`updating to pinned release commit $COMMIT`,
+		`fetch --quiet --depth 1 origin "refs/tags/v$VERSION"`,
+		`checkout --quiet "$COMMIT"`,
+		`has uncommitted changes`,
+	} {
+		if !strings.Contains(script, s) {
+			t.Fatalf("install.sh does not update a leftover source tree: missing %q", s)
+		}
+	}
+	if strings.Contains(script, `not the pinned release commit $COMMIT; remove it (or set PGW_SRC_DIR to another path) and re-run`) {
+		t.Fatal("install.sh must not refuse a git checkout at another commit; it updates it to the pinned commit")
+	}
+}
+
 func TestInstallScriptPtyFlow(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("pty install test needs Linux /dev/ptmx")

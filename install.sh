@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 5GPN-Next one-click installer (Go era).
+# 5GPN-X one-click installer (Go era).
 #
-# Installs 5GPN-Next on a fresh Linux server with a single command:
+# Installs 5GPN-X on a fresh Linux server with a single command:
 #
 #   curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | sudo bash
 #
@@ -26,10 +26,40 @@
 # Non-interactive (no terminal, or FGPN_NONINTERACTIVE=1): prompts
 # are skipped; DOMAIN must be set in the environment or the script
 # fails with a clear message.
-# Fetch this fork's main branch or a pinned PGW_COMMIT. Build both
-# the bootstrap CLI and gateway from the same Git checkout.
+# How it works (no Go toolchain is needed before running it):
+#   1. Downloads the prebuilt 5gpn-ctl for this machine's CPU arch
+#      from the pinned GitHub Release, verifies its SHA256 against
+#      the release checksums file, and uses it only to bootstrap
+#      (launch the installer). The installer itself installs the Go
+#      toolchain and builds 5gpn-go from source, as it always has.
+#   2. Fetches the source tree for the same release into
+#      /opt/5gpn-source (git clone when git is present, otherwise
+#      the GitHub source tarball for the tag), because the installer
+#      builds from the source tree and never fetches it itself.
+#   3. Runs the installer (5gpn-ctl with no arguments) with
+#      PGW_COMMIT set to the pinned release commit, so the install
+#      records exactly the commit it was built from.
+#
+# Re-running on a server that already has a complete install is
+# refused: run `sudo /opt/5gpn/bin/5gpn-ctl --upgrade` instead.
+# A failed first install (no complete runtime yet) may be retried
+# by re-running this script; the installer keeps the previous input.
+#
+# This is NOT the old shell installer: no mosdns, no mihomo, no
+# sniproxy, no web panel, no ad blocking. It only bootstraps the Go
+# installer (internal/install) that the repository already ships.
 set -euo pipefail
 
+# --- Pinned release -------------------------------------------------------
+# Bump VERSION and COMMIT together when cutting a new release:
+# COMMIT is the full 40-hex SHA the tag v$VERSION points to
+# (git ls-remote origin "refs/tags/v$VERSION"). The source tree and
+# the prebuilt binaries both come from this exact commit, so the
+# installed-commit marker the installer writes always matches what
+# was built. Do NOT follow "latest": the self-update backend keys
+# off tags, and latest can move under the user.
+VERSION="1.2.27"
+COMMIT="d275d722ca269f34b3f0dee58e19694f0ddc5818"
 REPO="trizomx/5GPN-Next"
 
 SRC_DIR="${PGW_SRC_DIR:-/opt/5gpn-source}"
@@ -43,6 +73,18 @@ die() {
 
 info() {
 	printf 'install.sh: %s\n' "$*"
+}
+
+# download <url> <dest>: curl first, wget as fallback.
+download() {
+	local url="$1" dest="$2"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --retry 2 -o "$dest" "$url" || die "download failed: $url"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$dest" "$url" || die "download failed: $url"
+	else
+		die "neither curl nor wget is installed; install one and retry"
+	fi
 }
 
 # --- Interactive prompts (block style) -------------------------------------
@@ -141,7 +183,10 @@ case "$(uname -m)" in
 	*) die "unsupported CPU architecture '$(uname -m)'; only amd64 and arm64 are supported" ;;
 esac
 
-for tool in git go; do
+# Tools this script itself needs (the installer installs the rest).
+# curl/wget are checked in download(); tar + gzip extract both
+# tarballs and sha256sum verifies the release checksum.
+for tool in tar gzip sha256sum; do
 	command -v "$tool" >/dev/null 2>&1 || die "required tool '$tool' is not installed; install it and retry"
 done
 
@@ -149,7 +194,7 @@ done
 # the installer would keep the config, but this script is the
 # fresh-install entry point, so refuse rather than guess.
 if [ -s "$RUNTIME_DIR/.installed-commit" ] || [ -f "$CONFIG_PATH" ]; then
-	die "5GPN-Next is already installed on this server; upgrade it instead: sudo /opt/5gpn/bin/5gpn-ctl --upgrade"
+	die "5GPN-X is already installed on this server; upgrade it instead: sudo /opt/5gpn/bin/5gpn-ctl --upgrade"
 fi
 
 # --- Interactive inputs (5gpn-next style) ---------------------------------
@@ -175,7 +220,7 @@ fi
 # only the environment is used. Collected here (reading /dev/tty),
 # not in the installer: the installer's stdin is this script when
 # piped in, so it could never prompt.
-info "5GPN-Next 一键安装：下面逐项问你 4 个安装信息（可留空的项会注明；Ctrl+C 随时退出）"
+info "5GPN-X 一键安装：下面逐项问你 4 个安装信息（可留空的项会注明；Ctrl+C 随时退出）"
 
 # DOMAIN is required. Re-prompt until a plausible domain is entered
 # (the installer re-validates it against DNS afterwards). A bad
@@ -358,34 +403,94 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# --- Source tree and local bootstrap --------------------------------------
-URL="https://github.com/$REPO.git"
-COMMIT="${PGW_COMMIT:-}"
-if [ -n "$COMMIT" ] && ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-	die "PGW_COMMIT must be a full lowercase Git commit SHA"
+# The Go installer verifies the pinned checkout before its package
+# stage, so a minimal Debian host needs Git before the CLI starts.
+if ! command -v git >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+	info "正在安装 Git 和 CA 证书"
+	DEBIAN_FRONTEND=noninteractive apt-get update </dev/null
+	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates </dev/null
 fi
-if [ -e "$SRC_DIR" ]; then
-	[ ! -L "$SRC_DIR" ] && [ -d "$SRC_DIR/.git" ] || die "source directory $SRC_DIR is not a Git checkout"
-	[ "$(git -C "$SRC_DIR" remote get-url origin)" = "$URL" ] || die "unexpected source repository in $SRC_DIR; set PGW_SRC_DIR to a fresh directory"
-	STATUS="$(git -C "$SRC_DIR" status --porcelain)"
-	[ -z "$STATUS" ] || die "source directory $SRC_DIR has uncommitted changes"
-else
-	git clone --no-checkout --quiet --branch main "$URL" "$SRC_DIR"
-fi
-git -C "$SRC_DIR" fetch --quiet "$URL" "${COMMIT:-refs/heads/main}"
-TARGET="$(git -C "$SRC_DIR" rev-parse --verify 'FETCH_HEAD^{commit}')"
-[ -z "$COMMIT" ] || [ "$TARGET" = "$COMMIT" ] || die "unexpected commit from $URL"
-COMMIT="$TARGET"
-git -C "$SRC_DIR" checkout --quiet --detach "$COMMIT"
-info "building 5GPN-Next from $REPO at $COMMIT (linux/$ARCH)"
-(cd "$SRC_DIR" && GOWORK=off go build -mod=readonly -o "$WORK/5gpn-ctl" ./cmd/5gpn-ctl)
 
+# --- Source tree ----------------------------------------------------------
+# The installer builds 5gpn-go (and re-builds 5gpn-ctl) from the
+# source tree and never fetches it, so the script must provide it.
+if [ -f "$SRC_DIR/go.mod" ]; then
+	if [ -d "$SRC_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+		HEAD="$(git -C "$SRC_DIR" rev-parse HEAD 2>/dev/null || true)"
+		if [ "$HEAD" = "$COMMIT" ]; then
+			info "source tree already at $COMMIT; reusing $SRC_DIR"
+		else
+			# A leftover source tree (e.g. from a manual install
+			# of main) sits at another commit: bring it to the
+			# pinned release commit instead of refusing. A dirty
+			# tree is left alone — it may hold local work.
+			if [ -n "$(git -C "$SRC_DIR" status --porcelain 2>/dev/null)" ]; then
+				die "source directory $SRC_DIR has uncommitted changes; commit or remove it (or set PGW_SRC_DIR to another path) and re-run"
+			fi
+			info "source tree at ${HEAD:-unknown}; updating to pinned release commit $COMMIT"
+			git -C "$SRC_DIR" fetch --quiet --depth 1 origin "refs/tags/v$VERSION" 2>/dev/null \
+				|| git -C "$SRC_DIR" fetch --quiet origin "refs/tags/v$VERSION" \
+				|| die "could not fetch the pinned release tag v$VERSION"
+			git -C "$SRC_DIR" checkout --quiet "$COMMIT" \
+				|| die "could not check out the pinned release commit $COMMIT; remove $SRC_DIR and re-run"
+			info "source tree updated to $COMMIT"
+		fi
+	else
+		die "source directory $SRC_DIR exists but is not a git checkout at the pinned release commit $COMMIT; remove it (or set PGW_SRC_DIR to another path) and re-run"
+	fi
+else
+	if [ -e "$SRC_DIR" ]; then
+		die "source directory $SRC_DIR exists but has no go.mod; remove it (or set PGW_SRC_DIR to another path) and re-run"
+	fi
+	info "fetching source for v$VERSION into $SRC_DIR"
+	if command -v git >/dev/null 2>&1; then
+		git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$VERSION" "https://github.com/$REPO.git" "$SRC_DIR" \
+			|| die "git clone failed"
+		HEAD="$(git -C "$SRC_DIR" rev-parse HEAD)" || die "could not read the cloned commit"
+		[ "$HEAD" = "$COMMIT" ] || die "cloned source is at $HEAD, not the pinned release commit $COMMIT; the tag may have moved"
+	else
+		SRC_TGZ="$WORK/source.tar.gz"
+		download "https://codeload.github.com/$REPO/tar.gz/refs/tags/v$VERSION" "$SRC_TGZ"
+		tar -xzf "$SRC_TGZ" -C "$WORK" || die "could not extract the source tarball"
+		# codeload extracts to <repo>-<version>/ (no .git inside).
+		mv "$WORK/5GPN-Next-$VERSION" "$SRC_DIR" || die "could not place the source tree at $SRC_DIR"
+	fi
+fi
+[ -f "$SRC_DIR/go.mod" ] || die "source tree at $SRC_DIR has no go.mod after fetch"
+
+# --- Prebuilt 5gpn-ctl bootstrap ------------------------------------------
+# Only 5gpn-ctl is needed here: it launches the installer, which
+# installs the Go toolchain and builds 5gpn-go (and re-builds
+# 5gpn-ctl) from the source tree. The prebuilt 5gpn-go in the
+# tarball is deliberately not installed.
+TARBALL="5gpn-x-$VERSION-linux-$ARCH.tar.gz"
+CHECKSUMS="5gpn-x-$VERSION-checksums.txt"
+BASE_URL="https://github.com/$REPO/releases/download/v$VERSION"
+info "downloading $TARBALL"
+download "$BASE_URL/$TARBALL" "$WORK/$TARBALL"
+download "$BASE_URL/$CHECKSUMS" "$WORK/$CHECKSUMS"
+
+# Verify the tarball SHA256 against the release checksums file
+# (sha256sum format: "<hex>  <name>"), the same rule the Go
+# self-update backend (internal/install/updater.go) enforces.
+WANT="$(awk -v name="$TARBALL" '$2 == name { print $1 }' "$WORK/$CHECKSUMS")"
+[ -n "$WANT" ] || die "checksums file has no entry for $TARBALL"
+GOT="$(sha256sum "$WORK/$TARBALL" | awk '{ print $1 }')"
+# Compare case-insensitively, like the updater does.
+[ "$(printf '%s' "$GOT" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$WANT" | tr '[:upper:]' '[:lower:]')" ] \
+	|| die "SHA256 mismatch for $TARBALL: got $GOT, want $WANT"
+
+tar -xzf "$WORK/$TARBALL" -C "$WORK" || die "could not extract $TARBALL"
+[ -x "$WORK/5gpn-ctl" ] || die "release tarball did not contain an executable 5gpn-ctl"
+
+# --- Run the installer ----------------------------------------------------
+info "starting the 5GPN-X installer (version $VERSION, commit $COMMIT)"
 # DOMAIN / EMAIL / TG_BOT_TOKEN / TG_ADMIN_IDS pass through from
 # this script's environment (collected above, or set by the
 # caller). PGW_NODE is passed through too, but only from the
 # environment now — there is no landing-node prompt; exits are
 # added later in the Bot. PGW_COMMIT pins the installed-commit
-# marker to the commit the source tree and the bootstrap binary
+# marker to the release the source tree and the bootstrap binary
 # came from. The token is passed by environment, never on the
 # command line (so it does not show in the process list).
 # (RC is captured with || so `set -e` does not exit before the
@@ -398,5 +503,6 @@ DOMAIN="$DOMAIN" EMAIL="${EMAIL:-}" PGW_NODE="${PGW_NODE:-}" \
 if [ "$RC" -ne 0 ]; then
 	die "installer exited with status $RC; see /var/log/5gpn-install.log (a failed first install can be retried by re-running this script)"
 fi
+info "网关已启动，Android 私人 DNS 主机名：$DOMAIN"
 info "install finished; manage it with: sudo /opt/5gpn/bin/5gpn-ctl --status"
 exit 0

@@ -14,10 +14,10 @@
 
 ## 2. 首次安装
 
-首次安装需 Git 和 Go 1.23+，并确保 root 能找到两者。脚本从 trizomx/5GPN-Next 获取 main 分支源码，锁定本次提交，在服务器编译安装器和网关。
+与上游一致，脚本先校验 GitHub Release 的 SHA256 并运行预编译的 `5gpn-ctl`。安装器负责安装 Go 和编译服务。Debian 12/13 缺少 Git 时脚本自动安装。以下命令以 root 身份执行，先配置域名 A 记录和端口。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | sudo bash
+(command -v curl >/dev/null && test -s /etc/ssl/certs/ca-certificates.crt || (apt-get update && apt-get install -y curl ca-certificates)) && bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | bash'
 ```
 
 按提示输入安装信息：每个问题都是一块独立内容（步骤编号、说明、`>` 输入标记各占一行），每答一项都会确认一次，留空的可选项会明确显示“未填”，最后显示汇总、按回车开始安装：**网关域名**（必填，需已 A 记录指向本机；脚本先校验解析，解析到别的 IP 时会问是否继续）、**证书邮箱**（可留空，用于接收证书到期提醒；不填则用 `admin@域名`）、**Telegram Bot Token**（可留空，输入时可见、便于核对，逐条确认时显示“已填写（已隐藏）”，汇总里正常显示 Token 值）与**你的 Telegram 数字 ID**（只有填了 Bot Token 时才问，多个用英文逗号分隔；这是你的 Telegram 数字 ID，不是用户名，给 @userinfobot 发 `/id` 即可获取。填了 Token 但没填 ID 时会重新问，并明确问你是否确认跳过 Bot 配置）。落地节点不在提问里，只接受环境变量 `PGW_NODE`（填了会加为 `node1` 出口，默认出口仍为本机直出）。已有证书会复用，没有证书时才申请 Let's Encrypt 证书。
@@ -55,7 +55,7 @@ sudo env DOMAIN=dns.example.com EMAIL=admin@example.com ./5gpn-ctl
 
 ### 固定到已审核提交（可选）
 
-安装器需要 `PGW_COMMIT` 为 40 位完整 SHA 才能确定安装目标；不设时通过 git 解析 `main`（需联网）。一键安装脚本会把它设为本次检出的提交。如需固定到另一版本，可把 `PGW_COMMIT` 设为该提交的完整 SHA。自定义源码目录使用 `PGW_SRC_DIR`，必须是独立、非符号链接且父目录不可被普通用户写入的路径。
+安装器需要 `PGW_COMMIT` 为 40 位完整 SHA 才能确定安装目标；不设时通过 git 解析 `main`（需联网）。一键安装脚本会把它设为固定发布版本对应的提交。如需固定到另一版本，可把 `PGW_COMMIT` 设为该提交的完整 SHA。自定义源码目录使用 `PGW_SRC_DIR`，必须是独立、非符号链接且父目录不可被普通用户写入的路径。
 
 ## 3. 升级
 
