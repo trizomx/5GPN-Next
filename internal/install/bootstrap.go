@@ -28,9 +28,9 @@ const (
 	// with status=226/NAMESPACE.
 	DefaultStateDir = "/var/lib/5gpn"
 	// Repo is the GitHub repository (owner/name).
-	Repo = "Xiuyixx/5GPN-X"
+	Repo = "trizomx/5GPN-Next"
 	// RepoURL is the clone URL bootstrap_install uses.
-	RepoURL = "https://github.com/Xiuyixx/5GPN-X.git"
+	RepoURL = "https://github.com/" + Repo + ".git"
 	// RepoBranch is the branch ResolveMain resolves when PGW_COMMIT
 	// is unset.
 	RepoBranch = "main"

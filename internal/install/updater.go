@@ -60,7 +60,7 @@ import (
 // 5gpn-go.<version> / 5gpn-ctl.<version> (version without the
 // leading v); Versions lists them newest first.
 type UpdaterConfig struct {
-	// Repo is "owner/name". Default Xiuyixx/5GPN-X.
+	// Repo is "owner/name". Default Repo.
 	Repo string
 	// APIBase is the GitHub API root. Default
 	// https://api.github.com (overridden in tests).
@@ -124,7 +124,7 @@ var _ manage.Updater = (*Updater)(nil)
 // production defaults above.
 func NewUpdater(cfg UpdaterConfig) *Updater {
 	if cfg.Repo == "" {
-		cfg.Repo = "Xiuyixx/5GPN-X"
+		cfg.Repo = Repo
 	}
 	if cfg.APIBase == "" {
 		cfg.APIBase = "https://api.github.com"

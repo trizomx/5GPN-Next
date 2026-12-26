@@ -14,10 +14,10 @@
 
 ## 2. 首次安装
 
-一键安装（推荐）：单条命令完成安装，不需要事先装 Go。脚本（仓库根目录的 `install.sh`）从 GitHub Release 下载预构建的 `5gpn-ctl` 做启动器并校验 SHA256，再把同版本的源码拉到 `/opt/5gpn-source`，随后由安装器自己装 Go 工具链、从源码构建 `5gpn-go` 并完成安装：
+首次安装需 Git 和 Go 1.23+，并确保 root 能找到两者。脚本从 trizomx/5GPN-Next 获取 main 分支源码，锁定本次提交，在服务器编译安装器和网关。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Xiuyixx/5GPN-X/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | sudo bash
 ```
 
 按提示输入安装信息：每个问题都是一块独立内容（步骤编号、说明、`>` 输入标记各占一行），每答一项都会确认一次，留空的可选项会明确显示“未填”，最后显示汇总、按回车开始安装：**网关域名**（必填，需已 A 记录指向本机；脚本先校验解析，解析到别的 IP 时会问是否继续）、**证书邮箱**（可留空，用于接收证书到期提醒；不填则用 `admin@域名`）、**Telegram Bot Token**（可留空，输入时可见、便于核对，逐条确认时显示“已填写（已隐藏）”，汇总里正常显示 Token 值）与**你的 Telegram 数字 ID**（只有填了 Bot Token 时才问，多个用英文逗号分隔；这是你的 Telegram 数字 ID，不是用户名，给 @userinfobot 发 `/id` 即可获取。填了 Token 但没填 ID 时会重新问，并明确问你是否确认跳过 Bot 配置）。落地节点不在提问里，只接受环境变量 `PGW_NODE`（填了会加为 `node1` 出口，默认出口仍为本机直出）。已有证书会复用，没有证书时才申请 Let's Encrypt 证书。
@@ -25,15 +25,15 @@ curl -fsSL https://raw.githubusercontent.com/Xiuyixx/5GPN-X/main/install.sh | su
 无交互环境请在 `sudo` 后预先提供至少 `DOMAIN`（可选 `EMAIL`、`PGW_NODE`、`TG_BOT_TOKEN`、`TG_ADMIN_IDS`；或设 `FGPN_NONINTERACTIVE=1` 跳过所有提问，旧前缀、为兼容保留）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Xiuyixx/5GPN-X/main/install.sh | sudo DOMAIN=dns.example.com EMAIL=admin@example.com bash
+curl -fsSL https://raw.githubusercontent.com/trizomx/5GPN-Next/main/install.sh | sudo DOMAIN=dns.example.com EMAIL=admin@example.com bash
 ```
 
-脚本固定安装 Release `v1.2.27`（见 `install.sh` 顶部的 `VERSION` 与 `COMMIT`，发新版时一起改）。已安装的服务器上重复执行会拒绝并提示用 `sudo /opt/5gpn/bin/5gpn-ctl --upgrade` 升级；首次安装失败后重跑即可重试。
+已安装的服务器上重复执行会拒绝并提示用 `sudo /opt/5gpn/bin/5gpn-ctl --upgrade` 升级；首次安装失败后重跑即可重试。
 
 手动安装（备选）：把仓库检出到源码目录（默认 `/opt/5gpn-source`），构建 Go 管理 CLI 后无参数运行即安装：
 
 ```bash
-git clone https://github.com/Xiuyixx/5GPN-X.git /opt/5gpn-source
+git clone https://github.com/trizomx/5GPN-Next.git /opt/5gpn-source
 cd /opt/5gpn-source
 go build -o 5gpn-ctl ./cmd/5gpn-ctl
 sudo env PGW_COMMIT=$(git rev-parse HEAD) ./5gpn-ctl
@@ -55,11 +55,11 @@ sudo env DOMAIN=dns.example.com EMAIL=admin@example.com ./5gpn-ctl
 
 ### 固定到已审核提交（可选）
 
-安装器需要 `PGW_COMMIT` 为 40 位完整 SHA 才能确定安装目标；不设时通过 git 解析 `main`（需联网）。一键安装脚本会把它设为所装 Release 对应的提交。如需固定到另一版本，可把 `PGW_COMMIT` 设为该提交的完整 SHA。自定义源码目录使用 `PGW_SRC_DIR`，必须是独立、非符号链接且父目录不可被普通用户写入的路径。
+安装器需要 `PGW_COMMIT` 为 40 位完整 SHA 才能确定安装目标；不设时通过 git 解析 `main`（需联网）。一键安装脚本会把它设为本次检出的提交。如需固定到另一版本，可把 `PGW_COMMIT` 设为该提交的完整 SHA。自定义源码目录使用 `PGW_SRC_DIR`，必须是独立、非符号链接且父目录不可被普通用户写入的路径。
 
 ## 3. 升级
 
-升级用 `sudo /opt/5gpn/bin/5gpn-ctl --upgrade`（或 Bot 里点“检查更新”），不要重跑一键安装命令（已安装的服务器上会被拒绝）。升级时：
+升级用 `sudo /opt/5gpn/bin/5gpn-ctl --upgrade`（Bot 只检查本仓库的 Release，发布兼容安装包后才能通过 Bot 更新），不要重跑一键安装命令（已安装的服务器上会被拒绝）。升级时：
 
 - 保留域名、DNS、出口、规则、证书和 Bot 状态；不会重新运行首次安装向导。
 - 先在 `/var/backups/5gpn/upgrade.*` 保存 root-only 备份和日志。
@@ -67,7 +67,7 @@ sudo env DOMAIN=dns.example.com EMAIL=admin@example.com ./5gpn-ctl
 - 升级失败会保留 `.install-attempt`、备份和日志；修复问题后重跑即可。
 - 有未提交修改的 Git 源码会先备份；非 Git 源码目录不会被自动覆盖。
 
-完整 Git checkout 中构建出的 `5gpn-ctl` 会把源码目录准备到 `PGW_COMMIT` 指定的提交再构建：干净检出时 fetch + 检出该提交；脏检出、非 Git 目录或缺失时用干净克隆替换（旧树归档保留，不删除）。手动维护源码时，先自行检出已审核提交，再运行 `sudo env PGW_COMMIT=<检出的完整 SHA> ./5gpn-ctl --upgrade`；这一方式不经过提交标记发布流程。一般用户仍建议用 `5gpn-ctl --upgrade` 或 Bot 的检查更新。
+完整 Git checkout 中构建出的 `5gpn-ctl` 会把源码目录准备到 `PGW_COMMIT` 指定的提交再构建：干净检出时 fetch + 检出该提交；脏检出、非 Git 目录或缺失时用干净克隆替换（旧树归档保留，不删除）。手动维护源码时，先自行检出已审核提交，再运行 `sudo env PGW_COMMIT=<检出的完整 SHA> ./5gpn-ctl --upgrade`；这一方式不经过提交标记发布流程。尚未发布本仓库的二进制包时，使用 `5gpn-ctl --upgrade`。
 
 `--status`、`--update-rules` 等管理参数由 `5gpn-ctl` 本身处理，不会误触发安装或升级。
 
@@ -146,25 +146,22 @@ Mihomo 首次安装锁定 `1.19.35`，校验官方 gzip 包的 SHA256；后续�
 ```bash
 (
   set -eu
-  case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) exit 1;; esac
   work=$(mktemp -d); cd "$work"
-  base=https://github.com/Xiuyixx/5GPN-X/releases/download/v1.2.27
-  pkg="5gpn-x-1.2.27-linux-$arch.tar.gz"
-  curl -fSL "$base/$pkg" -o "$pkg"
-  curl -fSL "$base/5gpn-x-1.2.27-checksums.txt" -o sums
-  awk -v p="$pkg" '$2==p {print $1 "  " p}' sums | sha256sum -c -
-  tar -xzf "$pkg" 5gpn-ctl
+  git clone https://github.com/trizomx/5GPN-Next.git source
+  cd source
+  go build -mod=readonly -o ../5gpn-ctl ./cmd/5gpn-ctl
+  cd ..
   sudo ./5gpn-ctl --prepare-mihomo
 )
 ```
 
-准备成功后再用旧 Bot 升级。旧更新器仍可能检查旧核心；新版网关不再使用它。旧二进制及旧配置保留用于回退。若旧系统还有独立运行的 `5gpn-singbox@` 实例，先由管理员检查其开机状态和端口占用，不要混用两套服务。切换后逐一验证 `systemctl list-units '5gpn-mihomo@*.service'`、实际 TCP/UDP、默认出口和应用指定出口；仅主服务 active 不是验证通过。回退旧版前需停止并禁用本次新增的节点服务，再恢复备份。新版完整安装器也支持 `--upgrade`，必须使用新版入口而非旧版安装器。
+准备成功后用本仓库构建的 CLI 升级。旧更新器仍可能检查旧核心；新版网关不再使用它。旧二进制及旧配置保留用于回退。若旧系统还有独立运行的 `5gpn-singbox@` 实例，先由管理员检查其开机状态和端口占用，不要混用两套服务。切换后逐一验证 `systemctl list-units '5gpn-mihomo@*.service'`、实际 TCP/UDP、默认出口和应用指定出口；仅主服务 active 不是验证通过。回退旧版前需停止并禁用本次新增的节点服务，再恢复备份。新版完整安装器也支持 `--upgrade`，必须使用新版入口而非旧版安装器。
 
 每个已配置节点都有独立的服务、状态目录、回环 SOCKS 端口和资源预算。节点数量会影响总内存占用。删除节点会停用对应服务；默认出口切换不会停止其他节点。失效节点不自动回退 DIRECT。临时探测仅在私有目录运行，不能接管正式节点。
 
 ## 本地扩展 · Android 常开私人 DNS
 
-此扩展默认关闭。使用包含本地补丁的网关和管理程序，官方安装脚本或在线升级可能覆盖本地改动。先备份配置，并确认手机使用联通流量时 DoT 来源属于客户端网段（默认 172.22.0.0/16），普通 Wi-Fi 来源在该网段之外。若两者都显示公网地址，先保持关闭。
+此扩展默认关闭。请使用本仓库的安装脚本和更新来源，直接使用上游脚本会丢失适配。先备份配置，并确认手机使用联通流量时 DoT 来源属于客户端网段（默认 172.22.0.0/16），普通 Wi-Fi 来源在该网段之外。若两者都显示公网地址，先保持关闭。
 
 在已有的 /opt/5gpn/etc/5gpn-go.json 的 dns 对象中合并以下字段，保留其他配置。重启 5gpn-go.service 生效。改回 false 并重启即可回退。
 

@@ -95,7 +95,7 @@ func fakeGitHub(t *testing.T, tarball []byte, checksums, tarballName string) *ht
 	t.Helper()
 	var srv *httptest.Server
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/Xiuyixx/5GPN-X/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/repos/trizomx/5GPN-Next/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"tag_name":"v1.3.1","body":"test release","assets":[
 			{"name":%q,"browser_download_url":%q},
 			{"name":%q,"browser_download_url":%q}]}`,
@@ -131,7 +131,6 @@ func newTestUpdater(t *testing.T, srv *httptest.Server, binDir, backupDir string
 	var notified []string
 	notifyPath := filepath.Join(t.TempDir(), "update-notify.json")
 	u := NewUpdater(UpdaterConfig{
-		Repo:           "Xiuyixx/5GPN-X",
 		APIBase:        srv.URL,
 		CurrentVersion: "1.3.0",
 		BinDir:         binDir,
@@ -184,7 +183,7 @@ func TestUpdaterHasUpdate(t *testing.T) {
 	}
 
 	// Same version: no update.
-	u2 := NewUpdater(UpdaterConfig{Repo: "Xiuyixx/5GPN-X", APIBase: srv.URL, CurrentVersion: "1.3.1", BinDir: binDir, BackupDir: backupDir})
+	u2 := NewUpdater(UpdaterConfig{APIBase: srv.URL, CurrentVersion: "1.3.1", BinDir: binDir, BackupDir: backupDir})
 	ok, _, err = u2.HasUpdate(context.Background())
 	if err != nil {
 		t.Fatal(err)
