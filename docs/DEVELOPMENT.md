@@ -1,0 +1,28 @@
+# 项目结构与本地检查
+
+[返回首页](../README.md) · [安装、升级与排障](INSTALL.md)
+
+## 目录职责
+
+- `cmd/5gpn-ctl/`：Go 管理 CLI（完整选项见 `--help`），无参数即安装，`--upgrade` 升级。
+- `cmd/5gpn-go/`：Go 网关运行时入口与管理命令。
+- `internal/`：Go 包——安装器（`install`）、管理（`manage`）、DNS 分流（`dns`）、入站网关（`ingress`）、数据面 Mihomo 桥（`dataplane`）、出口与节点（`egress`、`node`）、规则（`rules`、`ruleset`、`policy`、`runtime`）、Bot（`bot`）、证书（`cert`）、主机与服务（`host`、`service`）等。
+- `docs/`：面向用户的安装、日常管理和配置参考；不要把实现细节堆回 README 主路径。
+- Go 测试与代码同目录（`*_test.go`），`go test ./...` 运行。
+
+旧 Shell/Python/PowerShell 代码（`go-install.sh`、`lib/*.sh`、`lib/*.py`、`scripts/*.sh`）已随 M14 全部删除；仓库根目录的 `install.sh` 是现在的一键引导脚本（下载预构建安装器并校验 SHA256），不是旧安装器。
+
+## 本地检查
+
+完整检查与 CI 接近：
+
+```bash
+gofmt -l cmd internal
+go vet ./...
+go build ./...
+go test ./...
+```
+
+APNs DNS 分流、规则与出口行为由 `internal/dns`、`internal/policy`、`internal/rules` 的 Go 测试覆盖；QUIC 由 `internal/quic` 的 Go 测试覆盖。
+
+测试应在隔离环境中运行；不要在真实服务器上执行安装、升级、卸载或依赖系统服务的测试。修改用户可见文档时，检查 README 中的链接。

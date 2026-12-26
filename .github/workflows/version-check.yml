@@ -1,0 +1,69 @@
+name: Upstream version check
+
+# internal/install/env.go holds the locked mihomo version
+# (MihomoVersion). This workflow runs monthly, compares the pinned
+# default against the latest upstream release, and opens (or
+# updates) a single tracking issue when it drifts. It never bumps
+# versions automatically.
+
+on:
+  schedule:
+    - cron: '30 3 1 * *' # 03:30 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: version-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare pinned vs latest upstream versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          pinned_mihomo="$(sed -nE 's/^[[:space:]]*MihomoVersion[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' internal/install/env.go)"
+
+          latest_mihomo="$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -er .tag_name | sed 's/^v//')"
+
+          [[ -n "$pinned_mihomo" && -n "$latest_mihomo" ]]
+          echo "mihomo: pinned=${pinned_mihomo} latest=${latest_mihomo}"
+
+          drift=()
+          [[ "$pinned_mihomo" == "$latest_mihomo" ]] || drift+=("mihomo")
+
+          if [[ ${#drift[@]} -eq 0 ]]; then
+            echo "All pinned versions are up to date."
+            exit 0
+          fi
+
+          title="上游版本更新提醒：${drift[*]} 有新 release"
+          body_file="$(mktemp)"
+          {
+            echo "月度版本检查发现以下锁定版本已落后于上游，请评估后手动升级 \`internal/install/env.go\` 中的锁定值："
+            echo
+            echo "| 组件 | 当前锁定 | 最新 release |"
+            echo "|---|---|---|"
+            [[ "$pinned_mihomo" == "$latest_mihomo" ]] || echo "| mihomo | v${pinned_mihomo} | v${latest_mihomo} |"
+            echo
+            echo "升级步骤：改 \`MihomoVersion\`（\`internal/install/env.go\`），并同步 \`internal/dataplane/process\` 里的 SHA256 / 大小锁定值。"
+            echo
+            echo "_此 issue 由 version-check 工作流自动创建；同标题存在 open issue 时不会重复创建。_"
+          } > "$body_file"
+
+          existing="$(gh issue list --state open --search "${title} in:title" --json number --jq 'length')"
+          if [[ "$existing" -eq 0 ]]; then
+            gh issue create --title "$title" --body-file "$body_file"
+          else
+            echo "Tracking issue already open; skipping."
+          fi
