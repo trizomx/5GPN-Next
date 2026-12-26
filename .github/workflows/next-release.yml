@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [install.sh]
+    paths: [install.sh, .github/workflows/next-release.yml]
 permissions:
   contents: read
 concurrency:
@@ -71,3 +71,33 @@ jobs:
           gh release create "v$VERSION" dist/*.tar.gz dist/*-checksums.txt \
             --target "$(git rev-parse HEAD)" --title "5GPN-Next v$VERSION" \
             --notes "Linux amd64 / arm64 · 5gpn-ctl + 5gpn-go · source $(git rev-parse HEAD)"
+
+  debian-bootstrap:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        debian: ['12', '13']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the installer up to CLI handoff on a minimal Debian image
+        run: |
+          set -euo pipefail
+          docker run --rm -i -v "$PWD/install.sh:/install.sh:ro" debian:${{ matrix.debian }}-slim bash -se <<'CHECK'
+          set -uo pipefail
+          if command -v git || command -v go; then exit 1; fi
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends curl ca-certificates
+          export DOMAIN=example.org FGPN_NONINTERACTIVE=1
+          sed '/^# --- Run the installer/,$d' /install.sh > /bootstrap.sh
+          cat >> /bootstrap.sh <<'VERIFY'
+          test "$(git -C "$SRC_DIR" rev-parse HEAD)" = "$COMMIT"
+          test "$("$WORK/5gpn-ctl" --version)" = "5gpn-ctl $VERSION"
+          if command -v go; then exit 1; fi
+          echo "Verified pinned CLI without a preinstalled Go toolchain"
+          VERIFY
+          bash /bootstrap.sh
+          CHECK
