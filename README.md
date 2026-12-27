@@ -6,6 +6,12 @@
 
 > 安装和更新使用本仓库的 GitHub Releases。Debian 12/13 首次安装自动补齐 Git 和 Go。手机在 Wi-Fi 下仍需能连接 DoT 服务。
 
+## Android 可选扩展 · 5GPN Tile
+
+在控制中心轻点磁贴，手动切换自建 5GPN 和腾讯 `dot.pub`。长按可修改两档，也可以把熄灭档改为「自动」。支持 Android 10 及以上，需要电脑 ADB 一次性授权。仅使用系统专用 DNS 时可以跳过安装。
+
+**0.1.5 测试版** · [下载 APK](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.5/5GPN-Tile-0.1.5.apk) · [设置、权限和故障恢复](android/5gpn-tile/) · [全部磁贴版本](android/5gpn-tile/#版本记录)
+
 ## 上游项目 5GPN-X
 
 服务器端透明代理网关：客户端无需安装代理软件，通过加密 DNS 和服务端分流访问网络。
@@ -59,7 +65,7 @@ sudo env PGW_COMMIT=$(git rev-parse HEAD) ./5gpn-ctl
 
 ### 3. 客户端接入
 
-- **Android**：设置 → 网络和互联网 → 私人 DNS，填写 DoT 域名。
+- **Android**：在设置中搜索「私人 DNS」（小米为「专用 DNS」），填写 DoT 主机名。可选配[控制中心磁贴](android/5gpn-tile/)。
 - **iOS / iPadOS**：扫描 Bot 里“iOS 二维码”生成的二维码，或打开 `http://<你的域名>:8111/ios-dot.mobileconfig`。描述文件名为 `5GPN-X`，仅在蜂窝网络启用 DoT，连接 Wi‑Fi 时自动停用。重新生成：`sudo /opt/5gpn/bin/5gpn-ctl -ios`。
 - **Windows / macOS / Linux**：系统 DoT 设置，或用 Stubby / cloudflared 指向域名的 `853` 端口。
 
