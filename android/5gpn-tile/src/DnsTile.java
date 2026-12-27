@@ -37,7 +37,7 @@ public final class DnsTile extends TileService {
     private void toggle() {
         Profile on = Profile.load(this, 0), off = Profile.load(this, 1);
         if (!Profile.granted(this) || !on.valid() || !off.valid() || on.matches(off)) {
-            Intent intent = new Intent(this, Setup.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent intent = new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (Build.VERSION.SDK_INT >= 34) {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE));
             } else startActivityAndCollapse(intent);

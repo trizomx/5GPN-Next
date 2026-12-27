@@ -2,6 +2,8 @@ package io.github.trizomx.dnstile;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
+import static android.content.pm.PackageManager.*;
 import android.graphics.drawable.*;
 import android.os.*;
 import android.service.quicksettings.TileService;
@@ -9,7 +11,7 @@ import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 
-public final class Setup extends Activity {
+public final class SettingsActivity extends Activity {
     private final int[] modes = new int[2];
     private final EditText[] names = new EditText[2];
     private TextView badge, status;
@@ -183,6 +185,7 @@ public final class Setup extends Activity {
                 getMainExecutor(),result -> toast(result == 1 ? "已添加" : result == 2 ? "添加成功" : "请在控制中心编辑磁贴"));
         },false);
         text(root,"保存后，轻点磁贴切换 DNS，长按返回此页。",13,muted,14);
+        iconPicker(root,mark);
         grant = layout(root,false,18);
         text(grant,"需要通过电脑 ADB 授予写入系统设置权限。此权限也能修改 DNS 以外的设置。",14,muted,0);
         text(grant,"adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",13,ink,8).setTextIsSelectable(true);
@@ -195,6 +198,80 @@ public final class Setup extends Activity {
             if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : light, light);
             safe.requestApplyInsets();
         }
+    }
+
+    // Keep .Setup as the original black launcher entry. The tile opens the
+    // real activity directly, so neither alias controls access to settings.
+    private ComponentName launcher(boolean white) {
+        return new ComponentName(this,getPackageName() + (white ? ".WhiteIcon" : ".Setup"));
+    }
+
+    private void chooseIcon(boolean white) {
+        PackageManager pm = getPackageManager();
+        ComponentName next = launcher(white), previous = launcher(!white);
+        if (Build.VERSION.SDK_INT >= 33) {
+            pm.setComponentEnabledSettings(java.util.Arrays.asList(
+                new ComponentEnabledSetting(next,COMPONENT_ENABLED_STATE_ENABLED,DONT_KILL_APP),
+                new ComponentEnabledSetting(previous,COMPONENT_ENABLED_STATE_DISABLED,DONT_KILL_APP)));
+        } else {
+            // Enable first to retain a working launcher entry if interrupted.
+            pm.setComponentEnabledSetting(next,COMPONENT_ENABLED_STATE_ENABLED,DONT_KILL_APP);
+            pm.setComponentEnabledSetting(previous,COMPONENT_ENABLED_STATE_DISABLED,DONT_KILL_APP);
+        }
+    }
+
+    private void paintIcon(ImageView icon, boolean white) {
+        icon.setColorFilter(white ? 0xff000000 : 0xffffffff);
+        icon.setBackground(box(white ? 0xffffffff : 0xff000000,10,line));
+    }
+
+    private void iconPicker(LinearLayout root, ImageView mark) {
+        text(root,"桌面图标",16,ink,22).setTypeface(null,1);
+        LinearLayout row = layout(root,true,10);
+        Runnable refresh = () -> {
+            boolean white = getPackageManager().getComponentEnabledSetting(launcher(true))
+                    == COMPONENT_ENABLED_STATE_ENABLED;
+            paintIcon(mark,white);
+            for (int i=0;i<2;i++) {
+                LinearLayout option = (LinearLayout)row.getChildAt(i);
+                boolean selected = white == (i==1);
+                option.setSelected(selected);
+                option.setBackground(box(selected ? soft : paper,12,selected ? ink : line));
+                ((TextView)option.getChildAt(2)).setText(selected ? "✓" : "");
+            }
+        };
+        for (int i=0;i<2;i++) {
+            boolean white = i==1;
+            String label = white ? "白底黑字" : "黑底白字";
+            LinearLayout item = layout(null,true,0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,-2,1);
+            if (white) lp.leftMargin = dp(10);
+            row.addView(item,lp);
+            item.setPadding(dp(10),dp(10),dp(10),dp(10));
+            item.setMinimumHeight(dp(60));
+            item.setContentDescription(label);
+            ImageView preview = new ImageView(this);
+            preview.setImageResource(getResources().getIdentifier("tile","drawable",getPackageName()));
+            preview.setPadding(dp(7),dp(7),dp(7),dp(7));
+            paintIcon(preview,white);
+            item.addView(preview,dp(36),dp(36));
+            TextView title = text(item,label,14,ink,0);
+            title.setPadding(dp(8),0,0,0);
+            title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            text(item,"",15,ink,0).setLayoutParams(new LinearLayout.LayoutParams(dp(16),-2));
+            item.setFocusable(true);
+            item.setOnClickListener(v -> {
+                if (v.isSelected()) return;
+                try {
+                    chooseIcon(white);
+                    toast("已切换，桌面图标可能稍后刷新");
+                } catch (RuntimeException failure) {
+                    toast("系统未能完成图标切换");
+                }
+                refresh.run();
+            });
+        }
+        refresh.run();
     }
 
     @Override protected void onResume() {
