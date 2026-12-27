@@ -128,20 +128,29 @@ public final class Setup extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setOnApplyWindowInsetsListener((v,insets) -> {
-            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
         boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        Window window = getWindow();
+        FrameLayout safe = new FrameLayout(this);
+        ScrollView scroll = new ScrollView(this);
+        safe.addView(scroll,-1,-1);
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            // Keep scrolling content below the status bar, even while bars animate.
+            safe.setOnApplyWindowInsetsListener((view,insets) -> {
+                android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                view.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard));
+                return insets;
+            });
+        }
         ink = dark ? 0xfffafafa : 0xff101012;
         paper = dark ? 0xff09090b : 0xffffffff;
         muted = dark ? 0xffa1a1aa : 0xff64646d;
         line = dark ? 0xff38383e : 0xffdedee3;
         soft = dark ? 0xff222225 : 0xfff3f3f5;
         LinearLayout root = layout(null,false,0);
-        root.setPadding(dp(22),dp(24),dp(22),dp(24));
+        root.setPadding(dp(22),dp(14),dp(22),dp(24));
         root.setFocusableInTouchMode(true);
         scroll.addView(root,-1,-2);
         LinearLayout header = layout(root,true,0);
@@ -177,7 +186,15 @@ public final class Setup extends Activity {
         grant = layout(root,false,18);
         text(grant,"需要通过电脑 ADB 授予写入系统设置权限。此权限也能修改 DNS 以外的设置。",14,muted,0);
         text(grant,"adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",13,ink,8).setTextIsSelectable(true);
-        setContentView(scroll);
+        safe.setBackgroundColor(paper);
+        setContentView(safe);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : light, light);
+            safe.requestApplyInsets();
+        }
     }
 
     @Override protected void onResume() {

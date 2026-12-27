@@ -1,4 +1,4 @@
-# 5GPN DNS 磁贴 0.1.0
+# 5GPN DNS 磁贴 0.1.2 Mono
 
 独立的 Android 10+ 手动开关。本地测试签名包位于 dist/5GPN-Tile-debug.apk。无需 Root，不联网，不监听切网。只在手动操作时修改系统全局专用 DNS。没有自动故障回退。
 
@@ -27,4 +27,4 @@ adb shell pm revoke io.github.trizomx.dnstile android.permission.WRITE_SECURE_SE
 
 在 macOS 用 JDK 21、Android SDK 平台 android-37.0 和 build-tools 36.0.0 执行 ./build.sh。首次构建会创建本机专用调试密钥 ~/.android/5gpn-tile-debug.p12。请勿用该调试密钥发布正式版本。
 
-在隔离的 Android 17 模拟器上以 dns.quad9.net 代替尚未部署的 5GPN 域名。确认保存不切换，点亮和熄灭分别写入指定域名与 dot.pub，进程回收后可以切换，长按磁贴打开配置，熄灭档改为自动后写入 opportunistic，撤权后点击打开授权说明。未测试真实专网连通性、腾讯服务可达性或澎湃 OS 1 真机。
+旧版 0.1.0 在隔离的 Android 17 模拟器上以 dns.quad9.net 代替尚未部署的 5GPN 域名。确认保存不切换，点亮和熄灭分别写入指定域名与 dot.pub，进程回收后可以切换，长按磁贴打开配置，熄灭档改为自动后写入 opportunistic，撤权后点击打开授权说明。未测试真实专网连通性、腾讯服务可达性或澎湃 OS 1 真机。

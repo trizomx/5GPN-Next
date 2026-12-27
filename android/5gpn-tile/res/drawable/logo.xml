@@ -1,3 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="32" android:viewportHeight="32">
-    <path android:fillColor="#101012" android:pathData="M0,0h32v32H0z"/><group android:translateX="8.2" android:translateY="8.2" android:scaleX="0.65" android:scaleY="0.65">
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M1 1H11V3.5H4V5H9L11 7V9L9 11H1V8.5H8V7H1Z M15 1H23V3.5H16V8.5H20.3V7H18V5H23V11H15L13 9V3Z M1 13H9L11 15V19L9 21H4V23H1Z M4 15.5V18.5H8V15.5Z M13 13H16L20.2 18.5V13H23V23H20L15.8 17.5V23H13Z"/></group></vector>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black"/>
+    <foreground android:drawable="@drawable/logo_foreground"/>
+</adaptive-icon>
