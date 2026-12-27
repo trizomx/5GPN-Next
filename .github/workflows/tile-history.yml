@@ -1,0 +1,43 @@
+name: Publish Android tile history
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tile-history.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'trizomx/5GPN-Next' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Publish verified test builds in order without changing the server release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version commit apk_id zip_id apk_hash zip_hash note; do
+            tag="tile-v$version"
+            apk="5GPN-Tile-$version.apk"
+            zip="5GPN-Tile-$version-source.zip"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$apk_id" > "$apk"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$zip_id" > "$zip"
+            printf '%s  %s\n' "$apk_hash" "$apk" "$zip_hash" "$zip" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+            if gh release view "$tag" >/dev/null 2>&1; then
+              test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$commit"
+              continue
+            fi
+            printf '%s\n\n%s\n\n%s\n' "$note" 'Android 10+ 可选扩展。原始调试签名测试包，安装前可用 SHA256SUMS 核对。需要通过 ADB 授予 WRITE_SECURE_SETTINGS，此权限可修改 DNS 以外的系统设置。' "仅磁贴源码请下载 $zip。[本版代码](https://github.com/$GH_REPO/tree/$commit/android/5gpn-tile)" > notes.md
+            gh release create "$tag" --target "$commit" --prerelease --latest=false --title "5GPN Tile $version · Android" --notes-file notes.md "$apk" "$zip" SHA256SUMS
+          done <<'VERSIONS'
+          0.1.0 f9b64051f87b1f22f413ee412055c74a75528fa2 0fbd5e635b31f8a1874af9d705b7b2309170e870 2c550ff3c7114ff99755f6cba6f4b0de7c49ba7b 01fb3d5f5ff50926ab5c19c6ad8ad7404ee3d20d4e8cb253013a2a91639a9c3c 4cdf4e21ca5835fb0405c97720d9a2a8a9c381c6a58f190f237921f2a971daf3 首次提供控制中心磁贴，支持两档专用 DNS、长按配置和 ADB 授权。
+          0.1.1 93bf96acde7f873e54a77f820fcaa5cbc432963c 5352b8822b61441df5cc752cc88d4fef9fbef216 f9ebfae8e5034bd91b9e01052fb4cbbeefa2f7d6 d06311e0d50f3074ae908aa65a4a461e5a772b90c6f96650f8c92812537aaad8 26f5a54068bf7f90833b254299508c6af5666c72894dd64ecbd1938230ecd579 采用 Mono 黑白界面，增加深色主题和分段式模式选择。
+          0.1.2 7c8fb724de608f579cd73dad82ef8aa9f630d000 80b49d713d4a7fbc6aa83201f08af9a7fe5823c2 613078f05f14a85c41fa9f3d6ca0b422b4a6efa1 b0e9242961183fd62152b0328ec9656e749c118911cd2bda5461aac87a68eace a94e3f407115c7bfa52d21cf4740e75df655a8b84ef31baa75b8a2baf861c872 改用自适应桌面图标，调整状态栏和屏幕挖孔的安全间距。
+          0.1.3 6b23dc589a02ff330cea4563baa40699d6f3dd84 9ca6eae6b9e091ab90af65f39ea127faf9833a9d 31102af0d396a1866005f9a5cda3adbcc7ba92c5 b3d01a770e4c5effd66ad5ce98ab9a91a283ece711b519d7e595c4c9a1cee940 3961cd498ce81ea49ceaf9648bb2bd2b0b9ed499a5139a36e30073402eceaabd 允许手动选择黑底白字或白底黑字的桌面图标。
+          0.1.4 a35a1db52e8d671488c1756c208d9829270e85f8 43a0ead8daace282a78ba1ea63a1de6d97cf4221 64b8ad855d43f02bc1524f08785070289a30263b f12b7124c251215f94302058c16a5c9ef2c022cc09236a3ec153263ba4e18ad2 c47065d3c23dcba7dbd9ad3dbd0948de481724f0cf4574067038e33989984ad3 适配透明状态栏，调整图标切换时机，增加可展开的授权说明。
+          0.1.5 e9d59a3fdce154ae7bc72340aa9031166958a12e 58d69f0a0d5abd6290a0cc3690d9245737001c64 ad04250729ed672f7280cb194d3f6df9b425ca19 8a241a9c25fc0ad2e63756a59b2048384e51b99d087d1cb07b53ea4054429ad6 9b8e20b85f54dbd6aa437b4034e92dbf05f0075ce136df97b42f6f0bcaef32f5 将授权气泡移到标题右侧，支持查看步骤和复制命令，更新圆角确认框。
+          VERSIONS
