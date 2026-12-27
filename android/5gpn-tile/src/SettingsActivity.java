@@ -186,32 +186,43 @@ public final class SettingsActivity extends Activity {
         badge.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         badge.setBackground(box(soft,15,0));
         badge.setPadding(dp(10),dp(5),dp(10),dp(5));
-        grant = layout(root,false,10);
-        GradientDrawable bubble = box(soft,12,0);
-        float r = dp(14), tip = dp(3);
-        bubble.setCornerRadii(new float[]{r,r,tip,tip,r,r,r,r});
-        grant.setBackground(bubble);
-        grant.setPadding(dp(14),dp(10),dp(14),dp(12));
-        String command = "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
-        text(grant,"先用电脑授权，才能切换 DNS",15,ink,0).setTypeface(null,1);
-        text(grant,"1. 手机开启 USB 调试，用数据线连接电脑，在手机上允许调试。",14,ink,8);
-        text(grant,"2. 在已安装 ADB 的电脑终端执行以下命令。",14,ink,6);
-        text(grant,command,13,muted,8).setTextIsSelectable(true);
-        button(grant,"复制授权命令",v -> {
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
-            ((Button)v).setText("已复制");
-        },false);
-        text(grant,"授权后重新打开此页确认。该权限也能修改其他系统设置，完成后可关闭 USB 调试。",13,muted,8);
+        LinearLayout summary = layout(root,true,0);
+        summary.setGravity(Gravity.TOP);
+        LinearLayout title = layout(null,false,0);
+        summary.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView heading = text(title,"专用 DNS",28,ink,28);
+        heading.setTypeface(null,1);
+        heading.setMaxLines(1);
+        heading.setAutoSizeTextTypeUniformWithConfiguration(18,28,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        status = text(title,"",14,muted,6);
+        grant = layout(null,false,0);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(0,-2,1.55f);
+        gp.leftMargin = dp(10);
+        gp.topMargin = dp(2);
+        summary.addView(grant,gp);
+        grant.setClipChildren(false);
+        View arrow = new View(this);
+        arrow.setBackgroundColor(soft);
+        arrow.setRotation(45);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(11),dp(11));
+        ap.gravity = Gravity.RIGHT;
+        ap.rightMargin = dp(24);
+        ap.bottomMargin = -dp(6);
+        grant.addView(arrow,ap);
+        LinearLayout bubble = layout(grant,false,0);
+        bubble.setBackground(box(soft,13,0));
+        bubble.setPadding(dp(12),dp(9),dp(10),dp(9));
+        text(bubble,"请开启 USB 调试，\n连接电脑用 ADB 授权。",13,ink,0);
+        text(bubble,"查看步骤和命令  ›",13,ink,5).setTypeface(null,1);
+        grant.setOnClickListener(v -> showGrant());
         grant.setVisibility(state == null || state.getBoolean("expanded",true) ? View.VISIBLE : View.GONE);
         badge.setOnClickListener(v -> {
             grant.setVisibility(grant.isShown() ? View.GONE : View.VISIBLE);
             updateBadge();
         });
-        text(root,"专用 DNS",28,ink,28).setTypeface(null,1);
-        status = text(root,"",14,muted,6);
         View divider = new View(this);
         divider.setBackgroundColor(line);
-        add(root,divider,20);
+        add(root,divider,13);
         divider.getLayoutParams().height = dp(1);
         editor(root,0,state);
         editor(root,1,state);
@@ -312,7 +323,7 @@ public final class SettingsActivity extends Activity {
             item.setFocusable(true);
             item.setOnClickListener(v -> {
                 if (v.isSelected()) return;
-                new AlertDialog.Builder(this)
+                showDialog(new AlertDialog.Builder(this)
                     .setIcon(logo(white))
                     .setTitle("切换为" + label + "？")
                     .setMessage("确认后应用会退出，请从新图标重新打开。未保存的 DNS 修改将丢失。")
@@ -320,7 +331,7 @@ public final class SettingsActivity extends Activity {
                     .setPositiveButton("切换并退出",(dialog,id) -> {
                         iconAfterExit = white;
                         finishAndRemoveTask();
-                    }).show();
+                    }));
             });
         }
         refresh.run();
@@ -341,6 +352,23 @@ public final class SettingsActivity extends Activity {
 
     private Drawable logo(boolean white) {
         return getDrawable(getResources().getIdentifier(white ? "logo_white" : "logo","drawable",getPackageName()));
+    }
+
+    private void showDialog(AlertDialog.Builder builder) {
+        AlertDialog dialog = builder.create();
+        dialog.getWindow().setBackgroundDrawable(new InsetDrawable(box(paper,20,line),dp(16)));
+        dialog.show();
+    }
+
+    private void showGrant() {
+        String command = "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
+        showDialog(new AlertDialog.Builder(this)
+            .setTitle("用电脑授权")
+            .setMessage("1. 手机开启 USB 调试，用数据线连接电脑，在手机上允许调试。\n\n2. 在装有 ADB 的电脑终端执行下方命令。\n\n" + command +
+                    "\n\n3. 回到此页确认已授权，即可关闭 USB 调试。此权限也能修改其他系统设置。")
+            .setNegativeButton("关闭",null)
+            .setPositiveButton("复制授权命令",(d,i) -> getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("ADB",command))));
     }
 
     private void updateBadge() {
