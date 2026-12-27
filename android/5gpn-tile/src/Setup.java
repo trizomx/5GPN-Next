@@ -1,10 +1,8 @@
 package io.github.trizomx.dnstile;
 
-import android.app.Activity;
-import android.app.StatusBarManager;
+import android.app.*;
 import android.content.*;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.Icon;
+import android.graphics.drawable.*;
 import android.os.*;
 import android.service.quicksettings.TileService;
 import android.text.InputType;
@@ -12,77 +10,118 @@ import android.view.*;
 import android.widget.*;
 
 public final class Setup extends Activity {
-    private final Spinner[] modes = new Spinner[2];
+    private final int[] modes = new int[2];
     private final EditText[] names = new EditText[2];
-    private TextView status;
+    private TextView badge, status;
     private LinearLayout grant;
-    private static final int INK = 0xff142f2d, MUTED = 0xff47615c, GREEN = 0xff006958;
+    private int ink, muted, paper, line, soft;
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
-    private LinearLayout column(ViewGroup parent, int pad) {
+    private GradientDrawable box(int color, int radius, int edge) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        if (edge != 0) d.setStroke(dp(1), edge);
+        return d;
+    }
+
+    private void add(LinearLayout parent, View v, int top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin = dp(top);
+        parent.addView(v,lp);
+    }
+
+    private LinearLayout layout(LinearLayout parent, boolean row, int top) {
         LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(pad),dp(pad),dp(pad),dp(pad));
-        parent.addView(l,-1,-2);
+        l.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (row) l.setGravity(Gravity.CENTER_VERTICAL);
+        if (parent != null) add(parent,l,top);
         return l;
     }
 
-    private TextView text(LinearLayout parent, String value, int size, int color) {
+    private TextView text(LinearLayout parent, String value, int size, int color, int top) {
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setPadding(0,dp(5),0,dp(5));
-        parent.addView(t,-1,-2);
+        t.setIncludeFontPadding(false);
+        t.setLineSpacing(dp(2),1);
+        add(parent,t,top);
         return t;
     }
 
     private void button(LinearLayout parent, String label, View.OnClickListener click, boolean primary) {
         Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setStateListAnimator(null); b.setElevation(0);
         b.setText(label);
-        b.setTextColor(primary ? 0xffffffff : GREEN);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary ? GREEN : 0xffe0eeea));
+        b.setTextSize(15);
+        b.setMinHeight(dp(48));
+        b.setTextColor(primary ? paper : ink);
+        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x55888888),
+                box(primary ? ink : paper,10,primary ? 0 : line),null));
         b.setOnClickListener(click);
-        parent.addView(b,-1,dp(56));
+        add(parent,b,primary ? 22 : 10);
     }
 
     private void editor(LinearLayout root, int i, Bundle state) {
         Profile p = Profile.load(this,i);
-        LinearLayout card = column(root,14);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
-        bg.setColor(0xffffffff);
-        card.setBackground(bg);
-        ((LinearLayout.LayoutParams)card.getLayoutParams()).bottomMargin = dp(12);
-        String label = i == 0 ? "点亮" : "熄灭";
-        text(card, label + "时使用",17,i == 0 ? GREEN : INK).setTypeface(null,1);
-        Spinner s = modes[i] = new Spinner(this);
-        s.setContentDescription(label + "模式");
-        s.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"指定主机名 (DoT)", "自动", "关闭专用 DNS"}));
-        card.addView(s,-1,dp(48));
+        modes[i] = state == null ? p.mode : state.getInt("m"+i);
+        String title = i == 0 ? "磁贴点亮时" : "磁贴熄灭时";
+        LinearLayout heading = layout(root,true,22);
+        View dot = new View(this);
+        dot.setBackground(box(i == 0 ? ink : paper,6,ink));
+        heading.addView(dot,dp(10),dp(10));
+        TextView label = text(heading,title,16,ink,0);
+        label.setTypeface(null,1);
+        label.setPadding(dp(9),0,0,0);
+        LinearLayout rail = layout(root,true,10);
+        rail.setBackground(box(soft,10,0));
+        rail.setPadding(dp(3),dp(3),dp(3),dp(3));
         EditText e = names[i] = new EditText(this);
-        e.setHint(i == 0 ? "填写你的 5GPN 域名" : "dot.pub");
-        e.setTextColor(INK);
-        e.setTextSize(17);
+        e.setHint(i == 0 ? "输入 5GPN 主机名" : "例如 dot.pub");
+        e.setContentDescription(title+"的 DNS 主机名");
+        e.setTextColor(ink);
+        e.setHintTextColor(muted);
+        e.setTextSize(15);
         e.setSingleLine();
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setText(state == null ? p.host : state.getString("h"+i));
-        card.addView(e,-1,dp(48));
-        s.setSelection(state == null ? p.mode : state.getInt("m"+i));
-        s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
-                e.setVisibility(pos == 0 ? View.VISIBLE : View.GONE);
+        e.setBackground(box(paper,9,line));
+        e.setOnFocusChangeListener((v,focused)->v.setBackground(box(paper,9,focused ? ink : line)));
+        e.setPadding(dp(14),dp(10),dp(14),dp(10));
+        e.setMinHeight(dp(48));
+        add(root,e,10);
+        String[] labels = {"指定域名","自动","关闭"};
+        Runnable refresh = () -> {
+            for (int k=0;k<3;k++) {
+                boolean active = modes[i] == k;
+                Button b = (Button)rail.getChildAt(k);
+                b.setSelected(active);
+                b.setTextColor(active ? ink : muted);
+                b.setBackground(active ? box(paper,8,line) : null);
             }
-            public void onNothingSelected(AdapterView<?> a) {}
-        });
+            e.setVisibility(modes[i] == 0 ? View.VISIBLE : View.GONE);
+        };
+        for (int j=0;j<3;j++) {
+            int index = j;
+            Button b = new Button(this);
+            b.setText(labels[j]);
+            b.setContentDescription(title+"，"+labels[j]);
+            b.setTextSize(14);
+            b.setMinHeight(dp(48));
+            b.setPadding(dp(2),dp(5),dp(2),dp(5));
+            b.setStateListAnimator(null);
+            b.setOnClickListener(v->{modes[i]=index; refresh.run();});
+            rail.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        refresh.run();
     }
-
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         for (int i=0;i<2;i++) {
-            out.putInt("m"+i,modes[i].getSelectedItemPosition());
+            out.putInt("m"+i,modes[i]);
             out.putString("h"+i,names[i].getText().toString());
         }
     }
@@ -95,29 +134,57 @@ public final class Setup extends Activity {
                     insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        LinearLayout root = column(scroll,20);
-        text(root,"5GPN DNS",28,INK).setTypeface(null,1);
-        status = text(root,"",15,GREEN);
-        text(root,"轻点磁贴切换，长按修改设置。熄灭时默认使用腾讯加密 DNS。",14,MUTED);
+        boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+        ink = dark ? 0xfffafafa : 0xff101012;
+        paper = dark ? 0xff09090b : 0xffffffff;
+        muted = dark ? 0xffa1a1aa : 0xff64646d;
+        line = dark ? 0xff38383e : 0xffdedee3;
+        soft = dark ? 0xff222225 : 0xfff3f3f5;
+        LinearLayout root = layout(null,false,0);
+        root.setPadding(dp(22),dp(24),dp(22),dp(24));
+        root.setFocusableInTouchMode(true);
+        scroll.addView(root,-1,-2);
+        LinearLayout header = layout(root,true,0);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(getResources().getIdentifier("tile","drawable",getPackageName()));
+        mark.setColorFilter(paper);
+        mark.setPadding(dp(8),dp(8),dp(8),dp(8));
+        mark.setBackground(box(ink,10,0));
+        header.addView(mark,dp(40),dp(40));
+        TextView brand = text(header,"5GPN DNS",19,ink,0);
+        brand.setTypeface(null,1);
+        brand.setPadding(dp(11),0,0,0);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        badge = text(header,"",12,ink,0);
+        badge.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        badge.setBackground(box(soft,15,0));
+        badge.setPadding(dp(10),dp(5),dp(10),dp(5));
+        text(root,"专用 DNS",28,ink,28).setTypeface(null,1);
+        status = text(root,"",14,muted,6);
+        View divider = new View(this);
+        divider.setBackgroundColor(line);
+        add(root,divider,20);
+        divider.getLayoutParams().height = dp(1);
         editor(root,0,state);
         editor(root,1,state);
-        button(root,"保存两个档位",v -> save(),true);
-        text(root,"保存不会改变当前 DNS。若域名不可达，请在系统设置中搜索「专用 DNS」并选「自动」。",14,MUTED);
+        button(root,"保存设置",v -> save(),true);
         if (Build.VERSION.SDK_INT >= 33) button(root,"添加到控制中心", v -> {
             getSystemService(StatusBarManager.class).requestAddTileService(
-                new ComponentName(this,DnsTile.class),"5GPN",Icon.createWithResource(this,getApplicationInfo().icon),
+                new ComponentName(this,DnsTile.class),"5GPN",Icon.createWithResource(this,getResources().getIdentifier("tile","drawable",getPackageName())),
                 getMainExecutor(),result -> toast(result == 1 ? "已添加" : result == 2 ? "添加成功" : "请在控制中心编辑磁贴"));
         },false);
-        grant = column(root,0);
-        text(grant,"需要通过电脑 ADB 授予写入系统设置权限。此权限也能修改 DNS 以外的设置。",14,MUTED);
-        text(grant,"adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",13,INK).setTextIsSelectable(true);
+        text(root,"保存后，轻点磁贴切换 DNS，长按返回此页。",13,muted,14);
+        grant = layout(root,false,18);
+        text(grant,"需要通过电脑 ADB 授予写入系统设置权限。此权限也能修改 DNS 以外的设置。",14,muted,0);
+        text(grant,"adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",13,ink,8).setTextIsSelectable(true);
         setContentView(scroll);
     }
 
     @Override protected void onResume() {
         super.onResume();
         boolean ok = Profile.granted(this);
-        status.setText((ok ? "已授权" : "待授权") + "   ·   当前  " + Profile.current(this).label());
+        badge.setText(ok ? "✓ 已授权" : "待授权");
+        status.setText("当前使用  ·  " + Profile.current(this).label());
         grant.setVisibility(ok ? View.GONE : View.VISIBLE);
     }
 
@@ -127,7 +194,7 @@ public final class Setup extends Activity {
         SharedPreferences.Editor prefs = getSharedPreferences("profiles",0).edit();
         Profile[] p = new Profile[2];
         for (int i=0;i<2;i++) {
-            p[i] = new Profile(modes[i].getSelectedItemPosition(),names[i].getText().toString());
+            p[i] = new Profile(modes[i],names[i].getText().toString());
             if (!p[i].valid()) {
                 names[i].setError("只填域名，不含协议、端口或路径");
                 names[i].requestFocus();
