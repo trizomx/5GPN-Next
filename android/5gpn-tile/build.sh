@@ -10,9 +10,9 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/classes"
 aapt2 compile --dir res -o "$tmp/res.zip"
 aapt2 link -I "$jar" --manifest AndroidManifest.xml -o "$tmp/app.apk" "$tmp/res.zip"
-javac --release 11 -encoding UTF-8 -classpath "$jar" -d "$tmp/classes" src/*.java
-d8 --lib "$jar" --min-api 29 --output "$tmp" "$tmp/classes"/io/github/trizomx/dnstile/*.class
-(cd "$tmp"; zip -q app.apk classes.dex)
+javac -g:none --release 11 -encoding UTF-8 -classpath "$jar" -d "$tmp/classes" src/*.java
+d8 --release --lib "$jar" --min-api 29 --output "$tmp" "$tmp/classes"/io/github/trizomx/dnstile/*.class
+(cd "$tmp"; zip -9q app.apk classes.dex)
 zipalign -f 4 "$tmp/app.apk" "$tmp/aligned.apk"
 key="$HOME/.android/5gpn-tile-debug.p12"
 if [[ ! -f "$key" ]]; then

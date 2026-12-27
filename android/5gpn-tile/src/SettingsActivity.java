@@ -15,6 +15,8 @@ public final class SettingsActivity extends Activity {
     private final int[] modes = new int[2];
     private final EditText[] names = new EditText[2];
     private TextView badge, status;
+    private Boolean iconAfterExit;
+    private TextView hint;
     private LinearLayout grant;
     private int ink, muted, paper, line, soft;
 
@@ -122,6 +124,7 @@ public final class SettingsActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("expanded",grant.getVisibility()==View.VISIBLE);
         for (int i=0;i<2;i++) {
             out.putInt("m"+i,modes[i]);
             out.putString("h"+i,names[i].getText().toString());
@@ -135,15 +138,28 @@ public final class SettingsActivity extends Activity {
         FrameLayout safe = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
         safe.addView(scroll,-1,-1);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        window.setStatusBarColor(0);
+        window.setStatusBarContrastEnforced(false);
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false);
-            // Keep scrolling content below the status bar, even while bars animate.
+            // Draw the page behind the system bar but keep controls in the safe area.
             safe.setOnApplyWindowInsetsListener((view,insets) -> {
                 android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
                 view.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard));
                 return insets;
+            });
+        }
+        else {
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | (dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+            safe.setOnApplyWindowInsetsListener((view,insets) -> {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+                return insets.consumeSystemWindowInsets();
             });
         }
         ink = dark ? 0xfffafafa : 0xff101012;
@@ -170,6 +186,27 @@ public final class SettingsActivity extends Activity {
         badge.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
         badge.setBackground(box(soft,15,0));
         badge.setPadding(dp(10),dp(5),dp(10),dp(5));
+        grant = layout(root,false,10);
+        GradientDrawable bubble = box(soft,12,0);
+        float r = dp(14), tip = dp(3);
+        bubble.setCornerRadii(new float[]{r,r,tip,tip,r,r,r,r});
+        grant.setBackground(bubble);
+        grant.setPadding(dp(14),dp(10),dp(14),dp(12));
+        String command = "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
+        text(grant,"先用电脑授权，才能切换 DNS",15,ink,0).setTypeface(null,1);
+        text(grant,"1. 手机开启 USB 调试，用数据线连接电脑，在手机上允许调试。",14,ink,8);
+        text(grant,"2. 在已安装 ADB 的电脑终端执行以下命令。",14,ink,6);
+        text(grant,command,13,muted,8).setTextIsSelectable(true);
+        button(grant,"复制授权命令",v -> {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("ADB",command));
+            ((Button)v).setText("已复制");
+        },false);
+        text(grant,"授权后重新打开此页确认。该权限也能修改其他系统设置，完成后可关闭 USB 调试。",13,muted,8);
+        grant.setVisibility(state == null || state.getBoolean("expanded",true) ? View.VISIBLE : View.GONE);
+        badge.setOnClickListener(v -> {
+            grant.setVisibility(grant.isShown() ? View.GONE : View.VISIBLE);
+            updateBadge();
+        });
         text(root,"专用 DNS",28,ink,28).setTypeface(null,1);
         status = text(root,"",14,muted,6);
         View divider = new View(this);
@@ -186,10 +223,18 @@ public final class SettingsActivity extends Activity {
         },false);
         text(root,"保存后，轻点磁贴切换 DNS，长按返回此页。",13,muted,14);
         iconPicker(root,mark);
-        grant = layout(root,false,18);
-        text(grant,"需要通过电脑 ADB 授予写入系统设置权限。此权限也能修改 DNS 以外的设置。",14,muted,0);
-        text(grant,"adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",13,ink,8).setTextIsSelectable(true);
         safe.setBackgroundColor(paper);
+        hint = new TextView(this);
+        hint.setVisibility(View.GONE);
+        hint.setBackground(box(soft,14,line));
+        hint.setTextColor(ink);
+        hint.setTextSize(14);
+        hint.setPadding(dp(14),dp(10),dp(14),dp(10));
+        hint.setCompoundDrawablePadding(dp(9));
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        hp.setMargins(dp(12),0,dp(12),dp(20));
+        safe.addView(hint,hp);
         setContentView(safe);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = window.getInsetsController();
@@ -206,17 +251,23 @@ public final class SettingsActivity extends Activity {
         return new ComponentName(this,getPackageName() + (white ? ".WhiteIcon" : ".Setup"));
     }
 
+    private boolean whiteActive() {
+        return getPackageManager().getComponentEnabledSetting(launcher(true))
+                == COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
     private void chooseIcon(boolean white) {
         PackageManager pm = getPackageManager();
         ComponentName next = launcher(white), previous = launcher(!white);
+        int disable = white ? COMPONENT_ENABLED_STATE_DISABLED : COMPONENT_ENABLED_STATE_DEFAULT;
         if (Build.VERSION.SDK_INT >= 33) {
             pm.setComponentEnabledSettings(java.util.Arrays.asList(
-                new ComponentEnabledSetting(next,COMPONENT_ENABLED_STATE_ENABLED,DONT_KILL_APP),
-                new ComponentEnabledSetting(previous,COMPONENT_ENABLED_STATE_DISABLED,DONT_KILL_APP)));
+                new ComponentEnabledSetting(previous,disable,DONT_KILL_APP),
+                new ComponentEnabledSetting(next,COMPONENT_ENABLED_STATE_ENABLED,DONT_KILL_APP)));
         } else {
             // Enable first to retain a working launcher entry if interrupted.
             pm.setComponentEnabledSetting(next,COMPONENT_ENABLED_STATE_ENABLED,DONT_KILL_APP);
-            pm.setComponentEnabledSetting(previous,COMPONENT_ENABLED_STATE_DISABLED,DONT_KILL_APP);
+            pm.setComponentEnabledSetting(previous,disable,DONT_KILL_APP);
         }
     }
 
@@ -229,8 +280,7 @@ public final class SettingsActivity extends Activity {
         text(root,"桌面图标",16,ink,22).setTypeface(null,1);
         LinearLayout row = layout(root,true,10);
         Runnable refresh = () -> {
-            boolean white = getPackageManager().getComponentEnabledSetting(launcher(true))
-                    == COMPONENT_ENABLED_STATE_ENABLED;
+            boolean white = whiteActive();
             paintIcon(mark,white);
             for (int i=0;i<2;i++) {
                 LinearLayout option = (LinearLayout)row.getChildAt(i);
@@ -262,27 +312,66 @@ public final class SettingsActivity extends Activity {
             item.setFocusable(true);
             item.setOnClickListener(v -> {
                 if (v.isSelected()) return;
-                try {
-                    chooseIcon(white);
-                    toast("已切换，桌面图标可能稍后刷新");
-                } catch (RuntimeException failure) {
-                    toast("系统未能完成图标切换");
-                }
-                refresh.run();
+                new AlertDialog.Builder(this)
+                    .setIcon(logo(white))
+                    .setTitle("切换为" + label + "？")
+                    .setMessage("确认后应用会退出，请从新图标重新打开。未保存的 DNS 修改将丢失。")
+                    .setNegativeButton("取消",null)
+                    .setPositiveButton("切换并退出",(dialog,id) -> {
+                        iconAfterExit = white;
+                        finishAndRemoveTask();
+                    }).show();
             });
         }
         refresh.run();
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        boolean ok = Profile.granted(this);
-        badge.setText(ok ? "✓ 已授权" : "待授权");
-        status.setText("当前使用  ·  " + Profile.current(this).label());
-        grant.setVisibility(ok ? View.GONE : View.VISIBLE);
+    @Override protected void onStop() {
+        super.onStop();
+        // Let the launcher finish the old task transition before changing aliases.
+        if (iconAfterExit != null) {
+            boolean white = iconAfterExit;
+            iconAfterExit = null;
+            try { chooseIcon(white); }
+            catch (RuntimeException error) {
+                getSharedPreferences("profiles",0).edit().putBoolean("iconFailed",true).apply();
+            }
+        }
     }
 
-    private void toast(String message) { Toast.makeText(this,message,Toast.LENGTH_LONG).show(); }
+    private Drawable logo(boolean white) {
+        return getDrawable(getResources().getIdentifier(white ? "logo_white" : "logo","drawable",getPackageName()));
+    }
+
+    private void updateBadge() {
+        boolean ok = Profile.granted(this);
+        if (ok) grant.setVisibility(View.GONE);
+        if (!ok && !badge.isEnabled()) grant.setVisibility(View.VISIBLE);
+        badge.setEnabled(!ok);
+        badge.setText(ok ? "✓ 已授权" : grant.getVisibility()==View.VISIBLE ? "待授权  ▴" : "待授权  ▾");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateBadge();
+        status.setText("当前使用  ·  " + Profile.current(this).label());
+        SharedPreferences prefs = getSharedPreferences("profiles",0);
+        if (prefs.getBoolean("iconFailed",false)) {
+            prefs.edit().remove("iconFailed").apply();
+            toast("系统未完成图标切换，请重试");
+        }
+    }
+
+    private final Runnable hideHint = () -> hint.setVisibility(View.GONE);
+    private void toast(String message) {
+        Drawable icon = logo(whiteActive());
+        icon.setBounds(0,0,dp(26),dp(26));
+        hint.setCompoundDrawablesRelative(icon,null,null,null);
+        hint.setText(message);
+        hint.setVisibility(View.VISIBLE);
+        hint.removeCallbacks(hideHint);
+        hint.postDelayed(hideHint,2300);
+    }
 
     private void save() {
         SharedPreferences.Editor prefs = getSharedPreferences("profiles",0).edit();
