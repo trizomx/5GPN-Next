@@ -59,6 +59,7 @@ const wantEssentialSysctl = `# Proxy Gateway Optimizations (profile: essential)
 net.ipv4.ip_forward=1
 net.ipv4.conf.all.rp_filter=2
 net.ipv4.conf.default.rp_filter=2
+net.ipv4.tcp_fastopen=1
 `
 
 const wantEssentialSysctlBBR = wantEssentialSysctl + `net.core.default_qdisc=fq
@@ -90,7 +91,7 @@ net.ipv4.ip_local_port_range=10240 65535
 net.ipv4.tcp_congestion_control=bbr
 net.ipv4.tcp_dsack=1
 net.ipv4.tcp_ecn=1
-net.ipv4.tcp_fastopen=1027
+net.ipv4.tcp_fastopen=1
 net.ipv4.tcp_fastopen_blackhole_timeout_sec=0
 net.ipv4.tcp_fin_timeout=2
 net.ipv4.tcp_keepalive_intvl=5

@@ -242,3 +242,58 @@ func TestDisableTHPPaths(t *testing.T) {
 		t.Errorf("THP unit must not involve a shell:\n%s", unit)
 	}
 }
+
+func TestDisableServerFastOpen(t *testing.T) {
+	for _, tc := range []struct{ initial, want string }{
+		{"1027", "1"}, {"3", "1"}, {"2", "0"}, {"1543", "5"}, {"1", "1"}, {"0", "0"},
+	} {
+		t.Run(tc.initial, func(t *testing.T) {
+			m, exec, _, _ := testManager(t)
+			fn, current := sysctlStateFake(tc.initial)
+			exec.runFunc = fn
+			for i := 0; i < 2; i++ {
+				if err := m.DisableServerFastOpen(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if *current != tc.want {
+				t.Fatalf("got %s, want %s", *current, tc.want)
+			}
+			writes := 0
+			for _, c := range exec.calls {
+				if c.name != "sysctl" || len(c.args) != 2 {
+					t.Fatalf("unexpected command %+v", c)
+				}
+				if c.args[0] == "-w" {
+					writes++
+					if c.args[1] != "net.ipv4.tcp_fastopen="+tc.want {
+						t.Fatal(c.args)
+					}
+				}
+			}
+			if writes > 1 || (tc.initial == tc.want && writes != 0) {
+				t.Fatalf("unexpected writes: %d", writes)
+			}
+		})
+	}
+}
+
+func TestServerFastOpenErrors(t *testing.T) {
+	for _, mode := range []string{"invalid", "denied", "unchanged"} {
+		t.Run(mode, func(t *testing.T) {
+			m, exec, _, _ := testManager(t)
+			exec.runFunc = func(name string, args ...string) (string, error) {
+				if mode == "invalid" {
+					return "bad", nil
+				}
+				if mode == "denied" && args[0] == "-w" {
+					return "", os.ErrPermission
+				}
+				return "1027", nil
+			}
+			if err := m.DisableServerFastOpen(context.Background()); err == nil {
+				t.Fatal("expected warning-worthy error")
+			}
+		})
+	}
+}

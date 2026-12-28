@@ -182,7 +182,11 @@ PGW_TUNING=essential            # essential(默认)/performance 内核调优档�
 - `FIREWALL_MODE=managed`：由项目完整接管 INPUT 防火墙，每次运行安装器都必须显式指定，历史标记不会自动启用。应用前会自动识别并放行**所有检测到的 SSH 端口**（当前会话端口、`sshd -T` 配置、实际监听端口的并集，检测失败才回落 22），校验新规则并备份原有 `/etc/nftables.conf` 到 `/etc/nftables.conf.pgw-backup`。
 - 从旧版本升级或重装也默认保持 `preserve`；历史标记不会自动触发 `managed`，避免覆盖用户后来添加的规则。
 
-内核参数同理分档：默认 `PGW_TUNING=essential` 只设置网关必需项（转发、`rp_filter`、可用时启用 BBR）；`PGW_TUNING=performance` 使用旧版激进吞吐调优（大连接表、短超时等）。旧版本升级时沿用 performance，不会悄悄改变内核行为。
+内核参数同理分档：默认 `PGW_TUNING=essential` 设置网关必需项（转发、`rp_filter`、可用时启用 BBR）；`PGW_TUNING=performance` 使用旧版激进吞吐调优（大连接表、短超时等）。旧版本升级时沿用原档位。
+
+从 1.2.30 起，两档安装配置均写入 `net.ipv4.tcp_fastopen=1`，关闭服务端 TCP Fast Open，保留客户端支持。部分安卓专用 DNS 连接在服务端接受 SYN 携带的数据后反复超时。在出现此问题的专网上，关闭此功能后查询恢复。
+
+机器人更新仅替换程序。每次 `5gpn-go run` 或 `run-dns` 启动时会检查并清除内核的服务端标志，保留现有客户端设置（如 0 仍为 0），不改写系统的 `/etc/sysctl.conf`。该参数作用于整个网络命名空间，其他 TCP 服务也会受影响。受限环境无法修改时记录警告并继续启动。此项没有后台轮询，若其他调优工具在启动后重设参数，请检查 `sysctl net.ipv4.tcp_fastopen` 和系统配置。
 
 ## 常见问题
 

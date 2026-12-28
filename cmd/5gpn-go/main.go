@@ -243,7 +243,18 @@ func run(cmd string, args []string, configPath string) error {
 // stops the gateway. SIGINT/SIGTERM still end the run; SIGHUP is
 // deliberately NOT in the NotifyContext set, so a reload never
 // cancels the run context.
+// Binary-only Bot updates skip installer tuning. Check once before binding
+// DoT, including on old installs with a conflicting system sysctl file.
+func prepareDoT() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := host.New(host.Config{}).DisableServerFastOpen(ctx); err != nil {
+		log.Printf("warning: DoT cannot ensure server TCP Fast Open is off: %v", err)
+	}
+}
+
 func runAll(m *manage.Manager) error {
+	prepareDoT()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return runAllContext(ctx, m)
@@ -752,6 +763,7 @@ func savePendingNotice(path string, m updateNotice) error {
 }
 
 func runDNS(m *manage.Manager) error {
+	prepareDoT()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return nilOnCancel(runDNSContext(ctx, m))

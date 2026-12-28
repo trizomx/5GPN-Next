@@ -73,6 +73,7 @@ func EssentialSysctlContent(bbrAvailable bool) string {
 net.ipv4.ip_forward=1
 net.ipv4.conf.all.rp_filter=2
 net.ipv4.conf.default.rp_filter=2
+net.ipv4.tcp_fastopen=1
 `)
 	if bbrAvailable {
 		b.WriteString(`net.core.default_qdisc=fq
@@ -139,7 +140,7 @@ net.ipv4.ip_local_port_range=10240 65535
 net.ipv4.tcp_congestion_control=bbr
 net.ipv4.tcp_dsack=1
 net.ipv4.tcp_ecn=1
-net.ipv4.tcp_fastopen=1027
+net.ipv4.tcp_fastopen=1
 net.ipv4.tcp_fastopen_blackhole_timeout_sec=0
 net.ipv4.tcp_fin_timeout=2
 net.ipv4.tcp_keepalive_intvl=5
@@ -530,4 +531,36 @@ func (m *Manager) sysctlValue(ctx context.Context, key string) (string, error) {
 func (m *Manager) setSysctlValue(ctx context.Context, key, value string) error {
 	_, err := m.exec().Run(ctx, "sysctl", "-w", key+"="+value)
 	return err
+}
+
+// DisableServerFastOpen disables server TFO across the network namespace.
+// Some Android DoT connections repeatedly stall after a SYN with data.
+// Keep the client's flags, including an administrator's fully disabled 0.
+func (m *Manager) DisableServerFastOpen(ctx context.Context) error {
+	const key = "net.ipv4.tcp_fastopen"
+	const serverFlags = 0x2 | 0x200 | 0x400
+	raw, err := m.sysctlValue(ctx, key)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", key, err)
+	}
+	old, err := strconv.ParseUint(raw, 10, 32)
+	if err != nil {
+		return fmt.Errorf("parse %s: %w", key, err)
+	}
+	next := old &^ serverFlags
+	if next == old {
+		return nil
+	}
+	want := strconv.FormatUint(next, 10)
+	if err := m.setSysctlValue(ctx, key, want); err != nil {
+		return fmt.Errorf("set %s=%s: %w", key, want, err)
+	}
+	got, err := m.sysctlValue(ctx, key)
+	if err != nil {
+		return fmt.Errorf("verify %s: %w", key, err)
+	}
+	if got != want {
+		return fmt.Errorf("%s is %q, want %s", key, got, want)
+	}
+	return nil
 }
