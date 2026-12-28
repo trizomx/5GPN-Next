@@ -114,7 +114,21 @@ func (c *exitIPCache) get(ctx context.Context, name string, probe func(context.C
 func NewLiveOps(opts LiveOpsOptions) *Ops {
 	m := opts.Manager
 	store := opts.rulesStore()
+	exitNames := func() []string {
+		if m != nil {
+			if names, err := m.ExitStore().Names(); err == nil {
+				return names
+			}
+		}
+		return []string{"local"}
+	}
 	if m != nil {
+		// Resolve both explicit targets and the FINAL synthesized from
+		// current-exit against the live exit files, including new nodes.
+		if store.ExitExists == nil && store.ListExits == nil {
+			store.ExitExists = m.ExitStore().Exists
+			store.ListExits = exitNames
+		}
 		// D21: rule changes made through the Bot refresh the
 		// manager's live decision table in-process (Store.Apply),
 		// so the gateway running beside this Bot sees them
@@ -153,14 +167,6 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 			}
 		}
 		return "local"
-	}
-	exitNames := func() []string {
-		if m != nil {
-			if names, err := m.ExitStore().Names(); err == nil {
-				return names
-			}
-		}
-		return []string{"local"}
 	}
 	targets := func() []string {
 		var out []string
