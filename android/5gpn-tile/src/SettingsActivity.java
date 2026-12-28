@@ -350,8 +350,12 @@ public final class SettingsActivity extends Activity {
         }
     }
 
+    private int logoId(boolean white) {
+        return getResources().getIdentifier(white ? "logo_white" : "logo","drawable",getPackageName());
+    }
+
     private Drawable logo(boolean white) {
-        return getDrawable(getResources().getIdentifier(white ? "logo_white" : "logo","drawable",getPackageName()));
+        return getDrawable(logoId(white));
     }
 
     private void showDialog(AlertDialog.Builder builder) {
@@ -381,6 +385,12 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // Both launcher aliases and the tile open this same task.
+        int iconId = logoId(whiteActive());
+        String label = getTitle().toString();
+        setTaskDescription(Build.VERSION.SDK_INT >= 33
+                ? new ActivityManager.TaskDescription.Builder().setLabel(label).setIcon(iconId).build()
+                : new ActivityManager.TaskDescription(label, iconId));
         updateBadge();
         status.setText("当前使用  ·  " + Profile.current(this).label());
         SharedPreferences prefs = getSharedPreferences("profiles",0);
