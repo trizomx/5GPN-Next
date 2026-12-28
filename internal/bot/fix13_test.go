@@ -33,7 +33,7 @@ func TestFix13ShowRulesOrderNoteProblemsAndLegacy(t *testing.T) {
 	}
 	got := ops.ShowRules(ctx)
 	for _, want := range []string{
-		"自定义规则 → 应用分流 → 国内直连 → 默认出口，命中即停",
+		"自定义规则 → 应用分流 → 国内手机直连 → 默认出口，命中即停",
 		"1. DOMAIN-SUFFIX,google.com,us",
 		"⚠️ 不生效",
 		"旧分类写法",
@@ -99,7 +99,7 @@ func TestFix13AddRuleExplainsEffect(t *testing.T) {
 	if !strings.Contains(got, "分流规则已更新") {
 		t.Fatalf("AddRule proxy:DIRECT = %q", got)
 	}
-	if !strings.Contains(got, "经网关、由网关本机直出，网站看到服务器 IP") {
+	if !strings.Contains(got, "服务器直出，网站看到服务器 IP") {
 		t.Fatalf("AddRule proxy:DIRECT missing the gateway meaning:\n%s", got)
 	}
 	// A bad rule is still rejected with the reason (the store
@@ -148,7 +148,7 @@ func TestFix13AppsAndCheckApp(t *testing.T) {
 		t.Fatalf("Apps = %d entries, want the 14-app catalog", len(apps))
 	}
 	choices := ops.AppEgressChoices(ctx)
-	if len(choices) == 0 || choices[0][0] != "DIRECT" || choices[0][1] != "本机直出" {
+	if len(choices) == 0 || choices[0][0] != "DIRECT" || choices[0][1] != "服务器直出" {
 		t.Fatalf("AppEgressChoices = %v, want DIRECT first", choices)
 	}
 	// The five AI apps keep their DIRECT setting: set Claude to
@@ -157,8 +157,8 @@ func TestFix13AppsAndCheckApp(t *testing.T) {
 		t.Fatalf("SetApp claude DIRECT: %v", err)
 	}
 	st, ok := ops.App(ctx, "claude")
-	if !ok || st.Egress != "DIRECT" || st.EgressDisplay != "本机直出" || st.Core != 4 {
-		t.Fatalf("App(claude) = %+v ok=%v, want DIRECT/本机直出/Core 4", st, ok)
+	if !ok || st.Egress != "DIRECT" || st.EgressDisplay != "服务器直出" || st.Core != 4 {
+		t.Fatalf("App(claude) = %+v ok=%v, want DIRECT/服务器直出/Core 4", st, ok)
 	}
 	// With no list downloaded yet the status says so (ListDomains 0).
 	if st.ListDomains != 0 {

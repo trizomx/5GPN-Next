@@ -491,9 +491,13 @@ func (h *Handler) appCheckText(ctx context.Context, key string) (string, Screen)
 			case "REJECT", "block":
 				actual = "拦截"
 			case "DIRECT", "direct":
-				actual = "手机直连"
+				if mm.Egress == "DIRECT" || mm.Rule == "FINAL" {
+					actual = "服务器直出"
+				} else {
+					actual = "手机直连"
+				}
 			case "proxy":
-				actual = "默认出口"
+				actual = "服务器直出"
 			default:
 				if display, ok := choices[actual]; ok {
 					actual = display
@@ -808,7 +812,7 @@ func (h *Handler) handleMessage(ctx context.Context, msg Message) error {
 			h.consoleAsync(ctx, chatID, func() string { return h.ops().ExitsOverview(ctx) },
 				func() Screen { return ExitsMenu(h.ops().ExitNames(ctx), h.ops().CurrentExit(ctx)) }, mid)
 		case strings.HasPrefix(text, "/rules"):
-			h.reanchorConsole(ctx, chatID, "📑 <b>分流管理</b>：按域名分流到不同出口 / 直连 / 拒绝。", RulesMenu())
+			h.reanchorConsole(ctx, chatID, RulesMenuText(), RulesMenu())
 		case strings.HasPrefix(text, "/probe"):
 			// /probe <target> runs at once; bare /probe asks
 			// for the target first.
@@ -866,7 +870,7 @@ func (h *Handler) handleMessage(ctx context.Context, msg Message) error {
 			return nil
 		}
 		mid := h.upsertConsole(ctx, chatID,
-			"请选择目标：<code>"+html.EscapeString(ruleType)+","+html.EscapeString(strings.TrimSpace(text))+",?</code>",
+			"请选择目标：<code>"+html.EscapeString(ruleType)+","+html.EscapeString(strings.TrimSpace(text))+",?</code>\n\n"+ruleGuide,
 			RuleTargetButtons("raddo", ops.Targets(ctx)), nil, promptMID)
 		h.setPending(chatID, pendingFlow{Action: pendingRulesAddTgt, RuleType: ruleType, RuleValue: strings.TrimSpace(text), PromptMID: mid})
 	case pendingRulesAdd:
@@ -887,7 +891,7 @@ func (h *Handler) handleMessage(ctx context.Context, msg Message) error {
 			return nil
 		}
 		mid := h.upsertConsole(ctx, chatID,
-			"请选择目标：<code>"+html.EscapeString(rulesetURL)+"</code>",
+			"请选择目标：<code>"+html.EscapeString(rulesetURL)+"</code>\n\n"+ruleGuide,
 			RuleTargetButtons("rsadd", ops.Targets(ctx)), nil, promptMID)
 		h.setPending(chatID, pendingFlow{Action: pendingRulesAddSetTg, RuleSetURL: rulesetURL, PromptMID: mid})
 	case pendingDotDomain:
@@ -1055,7 +1059,7 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 	// ---- cancel ----
 	case data == "cancel:rules":
 		h.popPending(chatID)
-		edit("📑 <b>分流管理</b>\n选择一个操作：", RulesMenu())
+		edit(RulesMenuText(), RulesMenu())
 	case data == "cancel:exits":
 		h.popPending(chatID)
 		edit("🌐 <b>出口管理</b>\n选择一个操作：", ExitsMenu(ops.ExitNames(ctx), ops.CurrentExit(ctx)))
@@ -1073,7 +1077,7 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 		h.clearFailedDot(chatID)
 		edit(MainMenuText(), MainMenu())
 	case data == "menu:rules":
-		edit("📑 <b>分流管理</b>：按域名把代理流量分到不同出口 / 直连 / 拒绝。", RulesMenu())
+		edit(RulesMenuText(), RulesMenu())
 	case data == "apps":
 		edit(AppMenuTextFromStatuses(ops.Apps(ctx)), AppsScreenFromStatuses(ops.Apps(ctx)))
 	case strings.HasPrefix(data, "app:"):
@@ -1108,14 +1112,14 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 			// App→DIRECT is proxy:DIRECT (fix13): the phone
 			// goes through the gateway and the gateway dials
 			// direct, so the site sees the server IP — say so
-			// explicitly instead of the old "本机直出" alone.
+			// explicitly instead of the old "服务器直出" alone.
 			app, _ := apps.Get(key)
 			target := "跟随默认出口"
 			switch {
 			case action == "":
 				target = "跟随默认出口"
 			case action == "direct" || action == "DIRECT":
-				target = "本机直出（经网关、由网关本机直出，网站看到服务器 IP）"
+				target = "服务器直出（网站看到服务器 IP）"
 			case action == "block":
 				target = "拦截"
 			default:
@@ -1157,12 +1161,12 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 	// ---- conversational starts ----
 	case data == "rules:set":
 		h.setPending(chatID, pendingFlow{Action: pendingRulesSet, PromptMID: cbMID})
-		edit("✏️ <b>规则设置</b>\n\n粘贴完整的分流规则（将替换当前所有规则，首行优先匹配）。\n\n格式：<code>类型,匹配值,出口</code>\n出口：出口名 / <code>direct</code>（直连）/ <code>block</code>（拦截）\n\n示例：\n<pre>DOMAIN-SUFFIX,google.com,us\nGEOSITE,netflix,us\nGEOIP,cn,direct\nFINAL,us</pre>", CancelKB("rules"))
+		edit("✏️ <b>规则设置</b>\n\n发送完整列表将替换所有自定义规则，按从上到下的顺序匹配。\n格式 <code>类型,匹配值,出口</code>\n\n"+ruleGuide+"\n\n示例\n<pre>DOMAIN-SUFFIX,example.org,proxy:DIRECT\nDOMAIN,api.example.net,proxy\nGEOIP,cn,direct</pre>\n要随菜单切换默认出口，请省略 FINAL。", CancelKB("rules"))
 	case data == "rules:add":
 		edit("➕ <b>添加规则</b>\n\n选择一种快捷类型，或继续使用手工完整规则入口。", RuleTypeMenu())
 	case data == "rules:add_manual":
 		h.setPending(chatID, pendingFlow{Action: pendingRulesAdd, PromptMID: cbMID})
-		edit("➕ <b>添加规则</b>\n\n发送一条规则，将追加到现有规则末尾。\n\n格式：<code>类型,匹配值,出口</code>\n示例：<code>DOMAIN-SUFFIX,youtube.com,us</code>\n\n常用类型：DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / GEOSITE / GEOIP / IP-CIDR", CancelKB("rules"))
+		edit("➕ <b>添加规则</b>\n\n发送一条规则，格式为 <code>类型,匹配值,出口</code>。\n示例 <code>DOMAIN-SUFFIX,example.org,proxy:DIRECT</code>\n\n"+ruleGuide, CancelKB("rules"))
 	case strings.HasPrefix(data, "raddt:"):
 		ruleType := strings.TrimPrefix(data, "raddt:")
 		valid := false
@@ -1180,14 +1184,10 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 	case strings.HasPrefix(data, "raddo:"):
 		state, _ := h.getPending(chatID)
 		target := strings.TrimPrefix(data, "raddo:")
-		validTargets := map[string]bool{"direct": true, "block": true}
-		for _, t := range ops.Targets(ctx) {
-			validTargets[t] = true
-		}
 		switch {
 		case state.Action != pendingRulesAddTgt || state.RuleType == "" || state.RuleValue == "":
 			edit("规则输入已过期，请重新开始。", RuleTypeMenu())
-		case !validTargets[target]:
+		case !validRuleTarget(target, ops.Targets(ctx)):
 			edit("目标已变化，请重新选择。", RuleTargetButtons("raddo", ops.Targets(ctx)))
 		default:
 			h.popPending(chatID)
@@ -1202,19 +1202,15 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 	case strings.HasPrefix(data, "rsadd:"):
 		state, _ := h.getPending(chatID)
 		target := strings.TrimPrefix(data, "rsadd:")
-		validTargets := map[string]bool{"direct": true, "block": true}
-		for _, t := range ops.Targets(ctx) {
-			validTargets[t] = true
-		}
 		switch {
 		case state.Action != pendingRulesAddSetTg || state.RuleSetURL == "":
 			edit("规则集输入已过期，请重新开始。", BackKB("menu:rules"))
-		case !validTargets[target]:
+		case !validRuleTarget(target, ops.Targets(ctx)):
 			edit("目标已变化，请重新选择。", RuleTargetButtons("rsadd", ops.Targets(ctx)))
 		default:
 			h.popPending(chatID)
 			rulesetURL := state.RuleSetURL
-			edit("⏳ 正在添加规则集 <code>"+html.EscapeString(rulesetURL)+"</code> → <b>"+html.EscapeString(target)+"</b>…", Screen{})
+			edit("⏳ 正在添加规则集 <code>"+html.EscapeString(rulesetURL)+"</code> → <b>"+html.EscapeString(ruleTargetLabel(target))+"</b>…", Screen{})
 			h.editAsync(ctx, cb, func() string { return ops.AddRuleSet(ctx, rulesetURL, target) },
 				func() Screen { return BackKB("menu:rules") }, false)
 		}
@@ -1265,7 +1261,7 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 	case data == "rules:showrs":
 		edit(ops.ShowRuleSets(ctx), BackKB("menu:rules"))
 	case data == "rules:builtin":
-		edit("🧱 <b>内置规则</b>\n\n系统保护、国内直连和协议兼容规则由网关自动维护，不需要手动启用。", BackKB("menu:rules"))
+		edit("🧱 <b>内置规则</b>\n\n系统保护、国内手机直连和协议兼容规则由网关自动维护，不需要手动启用。", BackKB("menu:rules"))
 	case data == "act:quality":
 		edit(h.networkQuality(), Screen{Rows: [][]Button{{{Text: "🔄 刷新", Data: "act:quality"}, {Text: "🩺 诊断", Data: "menu:probe"}}, {{Text: "« 返回状态", Data: "act:status"}}}})
 	case data == "act:status":
@@ -1396,7 +1392,7 @@ func (h *Handler) handleCallback(ctx context.Context, cb CallbackQuery) error {
 		edit("✏️ <b>重命名出口</b>\n\n请发送新的出口名称。", CancelKB("exits"))
 	case strings.HasPrefix(data, "exit_delete:"):
 		name := strings.TrimPrefix(data, "exit_delete:")
-		edit("🗑 <b>确认删除出口 "+html.EscapeString(name)+"？</b>\n\n若它是默认出口，自动回落本机直出。", ExitDeleteConfirmMenu(name))
+		edit("🗑 <b>确认删除出口 "+html.EscapeString(name)+"？</b>\n\n若它是默认出口，自动回落服务器直出。", ExitDeleteConfirmMenu(name))
 	case strings.HasPrefix(data, "exit_delete_yes:"):
 		name := strings.TrimPrefix(data, "exit_delete_yes:")
 		edit("⏳ 正在删除出口…", Screen{})

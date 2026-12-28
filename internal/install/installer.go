@@ -1093,7 +1093,7 @@ func (ins *Installer) installExitsAndProfile(ctx context.Context) error {
 		if _, err := exits.AddExitURI("node1", ins.Env.NodeURI); err != nil {
 			ins.log().Warn(fmt.Sprintf("落地节点添加失败（%v），已跳过；装完后可在 Bot 里添加", err))
 		} else {
-			ins.log().Info("落地节点已添加为出口 node1（默认出口仍为本机直出，可在 Bot 里切换）")
+			ins.log().Info("落地节点已添加为出口 node1（默认出口仍为服务器直出，可在 Bot 里切换）")
 		}
 	}
 	return ins.installIOSProfile(ctx)

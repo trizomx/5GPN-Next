@@ -346,7 +346,7 @@ func TestLiveOpsStatusShowsDefaultExitAndType(t *testing.T) {
 	})
 	ctx := context.Background()
 	got := ops.Status(ctx)
-	if !strings.Contains(got, "🌐 默认出口：<b>local</b>（本机直出）") {
+	if !strings.Contains(got, "🌐 默认出口：<b>local</b>（服务器直出）") {
 		t.Fatalf("Status with local default missing the default-exit line:\n%s", got)
 	}
 	// Switch the default exit to the named exit (file write, the
@@ -369,7 +369,7 @@ func TestLiveOpsStatusShowsDefaultExitAndType(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = ops.Status(ctx)
-	if !strings.Contains(got, "🌐 默认出口：<b>local</b>（本机直出）") {
+	if !strings.Contains(got, "🌐 默认出口：<b>local</b>（服务器直出）") {
 		t.Fatalf("Status with legacy smart value missing the local line:\n%s", got)
 	}
 	// And switching to smart is refused explicitly.

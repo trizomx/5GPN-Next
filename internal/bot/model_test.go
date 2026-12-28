@@ -22,7 +22,7 @@ func TestAppScreenKeepsSelectionModel(t *testing.T) {
 	found := false
 	for _, row := range s.Rows {
 		for _, b := range row {
-			if b.Text == "● 本机直出" {
+			if b.Text == "● 服务器直出" {
 				found = true
 			}
 		}
@@ -118,7 +118,7 @@ func TestDotDNSMenuGolden(t *testing.T) {
 func TestExitsMenuGolden(t *testing.T) {
 	s := ExitsMenu([]string{"local", "us", "jp"}, "us")
 	assertButtons(t, s, [][2]string{
-		{"○ 本机直出", "exit:local"}, {"● us", "exit:us"},
+		{"○ 服务器直出", "exit:local"}, {"● us", "exit:us"},
 		{"○ jp", "exit:jp"},
 		{"添加出口", "exit_add"},
 		{"检查出口连通性", "exits:check"},
@@ -208,22 +208,22 @@ func TestAppMenuGolden(t *testing.T) {
 	}
 	// Detail + targets for one app. fix13: choices are the
 	// AppEgressChoices pairs (DIRECT first, then named exits);
-	// DIRECT is the callback value for 本机直出, and a set app
+	// DIRECT is the callback value for 服务器直出, and a set app
 	// also gets a "核对分流" button.
 	detail, err := AppScreen(cfg, "netflix")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !containsString(detail.Text, "<b>Netflix</b>") || !containsString(detail.Text, "跟随默认") {
+	if !containsString(detail.Text, "<b>Netflix</b>") || !containsString(detail.Text, "跟随默认出口") {
 		t.Fatalf("app detail text = %q", detail.Text)
 	}
-	targets := AppTargetsMenu("netflix", "", [][2]string{{"DIRECT", "本机直出"}, {"us", "us"}})
+	targets := AppTargetsMenu("netflix", "", [][2]string{{"DIRECT", "服务器直出"}, {"us", "us"}})
 	assertButtons(t, targets, [][2]string{
-		{"● 跟随默认", "appset:netflix:-"}, {"本机直出", "appset:netflix:DIRECT"},
+		{"● 跟随默认出口", "appset:netflix:-"}, {"服务器直出", "appset:netflix:DIRECT"},
 		{"us", "appset:netflix:us"},
 		{"« 返回应用", "apps"},
 	})
-	set := AppTargetsMenu("netflix", "DIRECT", [][2]string{{"DIRECT", "本机直出"}, {"us", "us"}})
+	set := AppTargetsMenu("netflix", "DIRECT", [][2]string{{"DIRECT", "服务器直出"}, {"us", "us"}})
 	found := false
 	for _, row := range set.Rows {
 		for _, b := range row {
@@ -238,13 +238,13 @@ func TestAppMenuGolden(t *testing.T) {
 }
 
 // A set app's button is just its name: the egress is already listed
-// in the panel text above ("已单独设置 ChatGPT → 本机直出"), and
+// in the panel text above ("已单独设置 ChatGPT → 服务器直出"), and
 // appending it to the button makes the text overflow
-// ("ChatGPT · 本机直…" — Telegram truncates the button).
+// ("ChatGPT · 服务器直…" — Telegram truncates the button).
 func TestAppsScreenSetAppButtonIsJustTheName(t *testing.T) {
 	list := []manage.AppStatus{
-		{Key: "chatgpt", Name: "ChatGPT", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "本机直出"},
-		{Key: "google", Name: "Google", EmojiID: "5855241013836127351", Egress: "", EgressDisplay: "跟随默认"},
+		{Key: "chatgpt", Name: "ChatGPT", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "服务器直出"},
+		{Key: "google", Name: "Google", EmojiID: "5855241013836127351", Egress: "", EgressDisplay: "跟随默认出口"},
 	}
 	s := AppsScreenFromStatuses(list)
 	if got := s.Rows[0][0]; got.Text != "ChatGPT" || got.Data != "app:chatgpt" {
@@ -253,7 +253,7 @@ func TestAppsScreenSetAppButtonIsJustTheName(t *testing.T) {
 	if got := s.Rows[0][1]; got.Text != "Google" || got.Data != "app:google" {
 		t.Fatalf("unset app button = %+v, want Text=Google Data=app:google", got)
 	}
-	if !strings.Contains(s.Text, "ChatGPT → 本机直出") {
+	if !strings.Contains(s.Text, "ChatGPT → 服务器直出") {
 		t.Fatalf("panel text = %q, want it to still list the set app's egress", s.Text)
 	}
 }

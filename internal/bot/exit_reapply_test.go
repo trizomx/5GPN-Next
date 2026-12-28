@@ -22,7 +22,7 @@ func TestExitDetailReapplyDefault(t *testing.T) {
 
 func TestDeleteExitRequiresLiveFallback(t *testing.T) {
 	for _, tc := range []struct{ scenario, want string }{
-		{"reload error", "网关未重载"}, {"wrong", "网关仍在用 node1"}, {"missing", "未上报当前出口"}, {"stale", "未重新上报"}, {"fresh", "已自动回落本机直出"},
+		{"reload error", "网关未重载"}, {"wrong", "网关仍在用 node1"}, {"missing", "未上报当前出口"}, {"stale", "未重新上报"}, {"fresh", "已自动回落服务器直出"},
 	} {
 		t.Run(tc.scenario, func(t *testing.T) {
 			ctx := context.Background()

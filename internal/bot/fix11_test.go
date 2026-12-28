@@ -228,7 +228,7 @@ func TestFix11BotExitIPUndetermined(t *testing.T) {
 		t.Fatalf("ExitsOverview must never show the server IP as the egress IP:\n%s", got)
 	}
 	// The list itself shows local and node1.
-	if !strings.Contains(got, "本机直出") || !strings.Contains(got, "node1") {
+	if !strings.Contains(got, "服务器直出") || !strings.Contains(got, "node1") {
 		t.Fatalf("ExitsOverview must list local and node1:\n%s", got)
 	}
 }
@@ -291,7 +291,7 @@ func TestFix11BotDeleteExit(t *testing.T) {
 		t.Fatalf("SetExit(node1) = %q", got)
 	}
 	n := len(*reloads)
-	if got := ops.DeleteExit(ctx, "node1"); !strings.Contains(got, "已删除") || !strings.Contains(got, "回落本机直出") {
+	if got := ops.DeleteExit(ctx, "node1"); !strings.Contains(got, "已删除") || !strings.Contains(got, "回落服务器直出") {
 		t.Fatalf("DeleteExit(node1) = %q, want deletion + fallback to local", got)
 	}
 	if len(*reloads) != n+1 {
@@ -314,7 +314,7 @@ func TestFix11BotExitDetail(t *testing.T) {
 		t.Fatalf("ExitDetail(node1) must show protocol and server:\n%s", got)
 	}
 	got = ops.ExitDetail(ctx, "local")
-	if !strings.Contains(got, "本机直出") {
+	if !strings.Contains(got, "服务器直出") {
 		t.Fatalf("ExitDetail(local) must describe the direct exit:\n%s", got)
 	}
 }

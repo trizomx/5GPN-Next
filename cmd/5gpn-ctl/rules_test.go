@@ -320,8 +320,8 @@ func TestAddRuleShowsEffect(t *testing.T) {
 		sample string
 		effect string
 	}{
-		{"DOMAIN-SUFFIX,top.example,proxy", "top.example", "经网关、由网关本机直出，网站看到服务器 IP"},
-		{"DOMAIN-SUFFIX,direct.example,direct", "direct.example", "由手机直连（不经网关），网站看到手机 IP"},
+		{"DOMAIN-SUFFIX,top.example,proxy", "top.example", "服务器直出，网站看到服务器 IP"},
+		{"DOMAIN-SUFFIX,direct.example,direct", "direct.example", "由手机直连（不经网关），网站看到当前网络的出口 IP"},
 		{"DOMAIN-SUFFIX,blocked.example,block", "blocked.example", "拦截（不连接）"},
 	}
 	for _, tc := range cases {

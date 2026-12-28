@@ -72,7 +72,7 @@ func (m *Manager) App(key string) (AppStatus, bool) {
 func (m *Manager) AppEgressChoices() [][2]string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	out := [][2]string{{"DIRECT", "本机直出"}}
+	out := [][2]string{{"DIRECT", "服务器直出"}}
 	for _, e := range m.cfg.Egress {
 		if e.Name == "" || e.Name == "DIRECT" {
 			continue
@@ -85,9 +85,9 @@ func (m *Manager) AppEgressChoices() [][2]string {
 func (m *Manager) egressDisplayLocked(name string) string {
 	switch name {
 	case "":
-		return "跟随默认"
+		return "跟随默认出口"
 	case "DIRECT":
-		return "本机直出"
+		return "服务器直出"
 	}
 	for _, e := range m.cfg.Egress {
 		if e.Name == name {
@@ -147,11 +147,13 @@ func DescribeDecision(d policy.Decision) string {
 	switch {
 	case d.IsBlock():
 		return "拦截（不连接）"
+	case d.IsDirect() && d.Index < 0:
+		return "服务器直出，网站看到服务器 IP"
 	case d.IsDirect():
-		return "由手机直连（不经网关），网站看到手机 IP"
+		return "由手机直连（不经网关），网站看到当前网络的出口 IP"
 	case d.IsProxy():
 		if d.Egress == "DIRECT" || d.Egress == "" {
-			return "经网关、由网关本机直出，网站看到服务器 IP"
+			return "服务器直出，网站看到服务器 IP"
 		}
 		return fmt.Sprintf("经网关、经出口 %s，网站看到出口 IP", d.Egress)
 	default:

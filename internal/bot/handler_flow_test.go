@@ -105,14 +105,14 @@ func stubOps() *Ops {
 		},
 		Apps: func(ctx context.Context) []manage.AppStatus {
 			return []manage.AppStatus{
-				{Key: "chatgpt", Name: "ChatGPT", Emoji: "🤖", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "本机直出", Core: 6},
-				{Key: "claude", Name: "Claude", Emoji: "✳️", EmojiID: "5872779796257184592", Egress: "", EgressDisplay: "跟随默认", Core: 4},
+				{Key: "chatgpt", Name: "ChatGPT", Emoji: "🤖", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "服务器直出", Core: 6},
+				{Key: "claude", Name: "Claude", Emoji: "✳️", EmojiID: "5872779796257184592", Egress: "", EgressDisplay: "跟随默认出口", Core: 4},
 			}
 		},
 		App: func(ctx context.Context, key string) (manage.AppStatus, bool) {
 			for _, st := range []manage.AppStatus{
-				{Key: "chatgpt", Name: "ChatGPT", Emoji: "🤖", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "本机直出", Core: 6},
-				{Key: "claude", Name: "Claude", Emoji: "✳️", EmojiID: "5872779796257184592", Egress: "", EgressDisplay: "跟随默认", Core: 4},
+				{Key: "chatgpt", Name: "ChatGPT", Emoji: "🤖", EmojiID: "5861557411784957025", Egress: "DIRECT", EgressDisplay: "服务器直出", Core: 6},
+				{Key: "claude", Name: "Claude", Emoji: "✳️", EmojiID: "5872779796257184592", Egress: "", EgressDisplay: "跟随默认出口", Core: 4},
 			} {
 				if st.Key == key {
 					return st, true
@@ -121,10 +121,10 @@ func stubOps() *Ops {
 			return manage.AppStatus{}, false
 		},
 		AppEgressChoices: func(ctx context.Context) [][2]string {
-			return [][2]string{{"DIRECT", "本机直出"}, {"us", "us"}, {"jp", "jp"}}
+			return [][2]string{{"DIRECT", "服务器直出"}, {"us", "us"}, {"jp", "jp"}}
 		},
 		CheckApp: func(ctx context.Context, key string) (manage.AppCheck, error) {
-			return manage.AppCheck{Key: key, Egress: "DIRECT", EgressDisplay: "本机直出", Mismatches: []manage.AppDomainMismatch{
+			return manage.AppCheck{Key: key, Egress: "DIRECT", EgressDisplay: "服务器直出", Mismatches: []manage.AppDomainMismatch{
 				{Domain: "chatgpt.com", Action: "block", Rule: "DOMAIN-SUFFIX,chatgpt.com,block", Expected: "DIRECT"},
 			}}, nil
 		},
@@ -133,7 +133,7 @@ func stubOps() *Ops {
 		},
 		LegacyRuleLines: func(ctx context.Context) []string { return nil },
 		ExplainRule: func(ctx context.Context, sample string) (string, string, error) {
-			return "DOMAIN-SUFFIX," + sample + ",direct", "由手机直连（不经网关），网站看到手机 IP", nil
+			return "DOMAIN-SUFFIX," + sample + ",direct", "由手机直连（不经网关），网站看到当前网络的出口 IP", nil
 		},
 		DotStatus:    func(ctx context.Context) string { return "🛠️ <b>5GPN 管理</b>" },
 		SetDotDomain: func(ctx context.Context, domain string) (string, string) { return "✅ <b>DoT 域名已更新</b>", "" },
@@ -388,14 +388,14 @@ func TestHandlerAppDetailAndCheck(t *testing.T) {
 	if err := h.Handle(context.Background(), cbUpdate(1, "apps")); err != nil {
 		t.Fatal(err)
 	}
-	if !f.contains("ChatGPT") || !f.contains("本机直出") {
+	if !f.contains("ChatGPT") || !f.contains("服务器直出") {
 		t.Fatalf("apps list not rendered from split state: %v", f.bodies)
 	}
 	f.bodies = nil
 	if err := h.Handle(context.Background(), cbUpdate(1, "app:chatgpt")); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ChatGPT", "清单未下载", "经网关、由网关本机直出，网站看到服务器 IP", "appcheck:chatgpt", "appset:chatgpt:DIRECT"} {
+	for _, want := range []string{"ChatGPT", "清单未下载", "服务器直出，网站看到服务器 IP", "appcheck:chatgpt", "appset:chatgpt:DIRECT"} {
 		if !f.contains(want) {
 			t.Fatalf("app detail missing %q: %v", want, f.bodies)
 		}
@@ -626,5 +626,67 @@ func TestNotifyUpdateCompleteDeletesOldConsole(t *testing.T) {
 	// restart can replace it too.
 	if got := store.Console(); got[123] != 42 {
 		t.Fatalf("console after notice = %v, want chat 123 -> 42 (the new message id)", got)
+	}
+}
+
+func TestRuleTargetChoices(t *testing.T) {
+	for _, tc := range []struct{ action, label string }{
+		{"direct", "手机直连"}, {"proxy:DIRECT", "服务器直出"}, {"proxy", "跟随默认出口"}, {"block", "拒绝连接"}, {"us", "us"},
+	} {
+		for _, prefix := range []string{"raddo", "rsadd"} {
+			t.Run(prefix+"/"+tc.action, func(t *testing.T) {
+				f, ts := newFakeTG(t)
+				defer ts.Close()
+				ops := stubOps()
+				got := ""
+				ops.AddRule = func(_ context.Context, line string) string { got = line; return "ok" }
+				ops.AddRuleSet = func(_ context.Context, source, target string) string { got = source + "," + target; return "ok" }
+				h := testHandler(t, f, ts, ops)
+				start, value, want := "raddt:DOMAIN-SUFFIX", "example.org", "DOMAIN-SUFFIX,example.org,"+tc.action
+				if prefix == "rsadd" {
+					start = "rules:addset"
+					value = "https://example.org/list.mrs"
+					want = value + "," + tc.action
+				}
+				for _, u := range []Update{cbUpdate(1, start), msgUpdate(1, value)} {
+					if err := h.Handle(context.Background(), u); err != nil {
+						t.Fatal(err)
+					}
+				}
+				data := prefix + ":" + tc.action
+				if !f.contains(data) || !f.contains(tc.label) {
+					t.Fatalf("missing %s / %s", data, tc.label)
+				}
+				if err := h.Handle(context.Background(), cbUpdate(1, data)); err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Fatalf("wrote %q, want %q", got, want)
+				}
+			})
+		}
+	}
+	if validRuleTarget("proxy:unknown", []string{"us"}) {
+		t.Fatal("accepted unknown target")
+	}
+}
+
+func TestAppCheckDistinguishesDirectPaths(t *testing.T) {
+	f, ts := newFakeTG(t)
+	defer ts.Close()
+	ops := stubOps()
+	ops.CheckApp = func(context.Context, string) (manage.AppCheck, error) {
+		return manage.AppCheck{Egress: "us", EgressDisplay: "us", Mismatches: []manage.AppDomainMismatch{
+			{Domain: "phone.example", Action: "DIRECT", Rule: "DOMAIN,phone.example,direct"},
+			{Domain: "server.example", Action: "proxy", Egress: "DIRECT", Rule: "DOMAIN,server.example,proxy:DIRECT"},
+			{Domain: "fallback.example", Action: "DIRECT", Rule: "FINAL"},
+		}}, nil
+	}
+	h := testHandler(t, f, ts, ops)
+	text, _ := h.appCheckText(context.Background(), "chatgpt")
+	for _, want := range []string{"phone.example</code>　→ 手机直连", "server.example</code>　→ 服务器直出", "fallback.example</code>　→ 服务器直出"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(text)
+		}
 	}
 }

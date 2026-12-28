@@ -39,7 +39,7 @@ func TestTCPQualityBreakdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := qualityText(p, s.At)
-	for _, v := range []string{"66.7%", "50.0%", "本机直出", "hk&lt;1&gt;", "公网来源 2/2", "172.22 网段 0/1", "失效缓存 1", "总时限 1"} {
+	for _, v := range []string{"66.7%", "50.0%", "服务器直出", "hk&lt;1&gt;", "公网来源 2/2", "172.22 网段 0/1", "失效缓存 1", "总时限 1"} {
 		if !strings.Contains(text, v) {
 			t.Fatal(v, text)
 		}

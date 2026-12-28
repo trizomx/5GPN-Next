@@ -532,7 +532,7 @@ func (s *ExitStore) typeOfLocked(name string) string {
 // Names mirrors exits.sh list_exit_names: .type basenames plus
 // pgw-*.conf names (symlinks skipped -- they are runtime interface
 // aliases for Unicode names), deduplicated and sorted. The
-// synthetic "local" (本机直出) is always first: it has no on-disk
+// synthetic "local" (服务器直出) is always first: it has no on-disk
 // file, but it is a first-class switchable exit (5gpn-next lists
 // DIRECT the same way), so the Bot's exit list and any other
 // switch target must include it. It is prepended here, not in

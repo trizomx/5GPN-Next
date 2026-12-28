@@ -291,7 +291,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 	// as the normal switch path.
 	switchSuccess := func(ctx context.Context, name string) string {
 		if name == "local" {
-			return "✅ 已切回 <b>local</b>（本机直出）"
+			return "✅ 已切回 <b>local</b>（服务器直出）"
 		}
 		t := exitType(name)
 		if t == "" {
@@ -470,7 +470,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 	}
 	appEgressChoices := func(ctx context.Context) [][2]string {
 		if m == nil {
-			return [][2]string{{"DIRECT", "本机直出"}}
+			return [][2]string{{"DIRECT", "服务器直出"}}
 		}
 		return m.AppEgressChoices()
 	}
@@ -507,7 +507,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 			lines = append(lines, "")
 			cur := currentExit()
 			if cur == "local" {
-				lines = append(lines, "🌐 默认出口：<b>local</b>（本机直出）")
+				lines = append(lines, "🌐 默认出口：<b>local</b>（服务器直出）")
 			} else {
 				t := exitType(cur)
 				if t == "" {
@@ -543,7 +543,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 
 		ExitsOverview: func(ctx context.Context) string {
 			cur := currentExit()
-			desc := "本机直出"
+			desc := "服务器直出"
 			if cur != "local" {
 				desc = exitType(cur)
 				if desc == "" {
@@ -566,7 +566,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 					mark = "●"
 				}
 				if n == "local" {
-					list = append(list, mark+" 本机直出")
+					list = append(list, mark+" 服务器直出")
 					continue
 				}
 				t := exitType(n)
@@ -589,7 +589,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 				if ip != "" {
 					ipLine = "\n🌍 出口 IP：<code>" + html.EscapeString(ip) + "</code>"
 				}
-				return "🌐 <b>本机直出</b>\n\n默认使用服务器公网出口，不经过远程节点。" + ipLine + "\n\n选择操作："
+				return "🌐 <b>服务器直出</b>\n\n默认使用服务器公网出口，不经过远程节点。" + ipLine + "\n\n选择操作："
 			}
 			t := exitType(name)
 			if t == "" {
@@ -616,7 +616,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 
 		SetExit: func(ctx context.Context, name string) string {
 			if name == "smart" {
-				return "❌ smart 模式已取消：规则分流始终启用，默认出口请选本机直出或一个命名出口。"
+				return "❌ smart 模式已取消：规则分流始终启用，默认出口请选服务器直出或一个命名出口。"
 			}
 			if !ValidExitName(name) {
 				return "出口名无效。"
@@ -635,7 +635,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 				if err := verifyLiveExit(ctx, name, time.Time{}, false); err == nil {
 					label := html.EscapeString(name)
 					if name == "local" {
-						label = "本机直出"
+						label = "服务器直出"
 					}
 					return "✅ 已是默认出口：<b>" + label + "</b>，无需重复切换。"
 				}
@@ -784,12 +784,12 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 				// without that verification.
 				since := time.Now()
 				if err := reloadGateway(ctx); err != nil {
-					return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，但回落本机直出未确认（网关未重载）：\n" + html.EscapeString(Reason(err.Error(), 4))
+					return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，但回落服务器直出未确认（网关未重载）：\n" + html.EscapeString(Reason(err.Error(), 4))
 				}
 				if err := verifyLiveExit(ctx, "local", since, true); err != nil {
-					return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，但回落本机直出未确认：\n" + html.EscapeString(Reason(err.Error(), 4))
+					return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，但回落服务器直出未确认：\n" + html.EscapeString(Reason(err.Error(), 4))
 				}
-				return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，已自动回落本机直出"
+				return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除，已自动回落服务器直出"
 			}
 			return "✅ 出口 <b>" + html.EscapeString(name) + "</b> 已删除"
 		},
@@ -886,7 +886,8 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 			legacy := legacyRuleLines(ctx)
 			var head []string
 			head = append(head, fmt.Sprintf("📋 <b>当前分流规则</b>（%d 条）", len(entries)))
-			head = append(head, "<i>自定义规则 → 应用分流 → 国内直连 → 默认出口，命中即停。</i>")
+			head = append(head, "<i>自定义规则 → 应用分流 → 国内手机直连 → 默认出口，命中即停。</i>")
+			head = append(head, "<code>direct</code> 手机直连 · <code>proxy:DIRECT</code> 服务器直出 · <code>proxy</code> 跟随默认出口")
 			var appLines []string
 			for _, st := range appsList(ctx) {
 				if st.Egress != "" {
@@ -933,7 +934,7 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 			}
 			var body []string
 			for i, e := range entries {
-				body = append(body, fmt.Sprintf("%d. %s → <b>%s</b>", i+1, html.EscapeString(shortRulesetURL(e)), html.EscapeString(rulesetTarget(e))))
+				body = append(body, fmt.Sprintf("%d. %s → <b>%s</b>", i+1, html.EscapeString(shortRulesetURL(e)), html.EscapeString(ruleTargetLabel(rulesetTarget(e)))))
 			}
 			return fmt.Sprintf("📚 <b>当前规则集</b>（%d 个）：\n%s", len(entries), strings.Join(body, "\n"))
 		},
@@ -985,9 +986,9 @@ func NewLiveOps(opts LiveOpsOptions) *Ops {
 			// fix12: the gateway is a separate process; signal it
 			// to pick up the new rule set (see setRulesText).
 			if err := reloadGateway(ctx); err != nil {
-				return "✅ <b>规则集已添加</b>\n<code>" + html.EscapeString(source) + "</code> → <b>" + html.EscapeString(target) + "</b>\n\n⚠️ 但网关重载失败（" + html.EscapeString(Reason(err.Error(), 4)) + "），规则集尚未生效，请稍后重试。"
+				return "✅ <b>规则集已添加</b>\n<code>" + html.EscapeString(source) + "</code> → <b>" + html.EscapeString(ruleTargetLabel(target)) + "</b>\n\n⚠️ 但网关重载失败（" + html.EscapeString(Reason(err.Error(), 4)) + "），规则集尚未生效，请稍后重试。"
 			}
-			return "✅ <b>规则集已添加</b>\n<code>" + html.EscapeString(source) + "</code> → <b>" + html.EscapeString(target) + "</b>"
+			return "✅ <b>规则集已添加</b>\n<code>" + html.EscapeString(source) + "</code> → <b>" + html.EscapeString(ruleTargetLabel(target)) + "</b>"
 		},
 
 		DeleteRule: func(ctx context.Context, index int, token string) string {

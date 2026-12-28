@@ -98,8 +98,10 @@ func (p *Prober) Run(ctx context.Context, target string) *trace.Trace {
 		tr.Step(trace.StagePolicy, trace.StatusOK, "%s [%s] → 拦截", dec.Rule, kind)
 		tr.Step(trace.StageEgress, trace.StatusSkipped, "策略为拦截，不建立连接")
 		return tr
-	case dec.IsDirect():
-		tr.Step(trace.StagePolicy, trace.StatusOK, "%s [%s] → 直连", dec.Rule, kind)
+	case policy.RealIPForClient(dec):
+		tr.Step(trace.StagePolicy, trace.StatusOK, "%s [%s] → 手机直连（以下探测由服务器发起）", dec.Rule, kind)
+	case dec.IsDirect() || dec.EgressName() == "DIRECT":
+		tr.Step(trace.StagePolicy, trace.StatusOK, "%s [%s] → 服务器直出", dec.Rule, kind)
 	default:
 		tr.Step(trace.StagePolicy, trace.StatusOK, "%s [%s] → 代理:%s",
 			dec.Rule, kind, orDefault(dec.EgressName(), "默认"))
@@ -110,7 +112,7 @@ func (p *Prober) Run(ctx context.Context, target string) *trace.Trace {
 	switch {
 	case dec.IsDirect():
 		d = p.Egress.Direct()
-		tr.Step(trace.StageEgress, trace.StatusOK, "DIRECT（本机直出）")
+		tr.Step(trace.StageEgress, trace.StatusOK, "DIRECT（服务器直出）")
 
 	default:
 		got, ok := p.Egress.Get(dec.EgressName())
@@ -126,12 +128,14 @@ func (p *Prober) Run(ctx context.Context, target string) *trace.Trace {
 			tr.Fail(trace.StageEgress,
 				fmt.Errorf("出口 %q 未在配置中定义", dec.EgressName()),
 				"出口缺失，已回退 DIRECT（请检查出口配置）")
+		case dec.EgressName() == "DIRECT":
+			tr.Step(trace.StageEgress, trace.StatusOK, "服务器直出")
 		case !p.Egress.HasProxy():
 			// Policy wants a proxy but no non-direct exit is
 			// configured at all: traffic really leaves from the
 			// gateway host, and walled targets will fail there.
 			tr.Step(trace.StageEgress, trace.StatusWarn,
-				"未配置任何代理出口，实际由 DIRECT 本机直出")
+				"未配置任何代理出口，实际由 DIRECT 服务器直出")
 		default:
 			tr.Step(trace.StageEgress, trace.StatusOK, "出口 %s", dec.EgressName())
 		}
@@ -146,7 +150,7 @@ func (p *Prober) Run(ctx context.Context, target string) *trace.Trace {
 		if errors.Is(err, policy.ErrNoIPv6) {
 			hint = "出口无 IPv6，已快速失败以促使客户端回落 IPv4"
 		} else if !p.Egress.HasProxy() && dec.IsProxy() {
-			hint = "本机直出无法到达该目标；配置代理出口后应可恢复"
+			hint = "服务器直出无法到达该目标；配置代理出口后应可恢复"
 		}
 		tr.Fail(trace.StageConnect, err, "TCP 拨号失败 —— %s", hint)
 		return tr

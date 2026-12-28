@@ -64,7 +64,7 @@ func qualityText(path string, now time.Time) string {
 			}
 			label := html.EscapeString(k)
 			if k == "DIRECT" {
-				label = "本机直出"
+				label = "服务器直出"
 			}
 			fmt.Fprintf(&b, "%s：%s\n", label, qualitySummary(v.Routes[k]))
 		}
@@ -94,7 +94,7 @@ func qualityText(path string, now time.Time) string {
 	if name == "" {
 		name = "未上报"
 	} else if name == "local" {
-		name = "本机直出"
+		name = "服务器直出"
 	}
 	state := "未注册"
 	if s.Registered {

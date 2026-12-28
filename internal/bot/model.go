@@ -1,9 +1,5 @@
 // Package bot contains the Go Telegram control surface.
-//
-// Every menu text, button label and callback_data string in this file is
-// a verbatim port of lib/tgbot.py (main_menu, rules_menu, dot_menu,
-// exits_menu, app_menu, policy_menu, rule_type_menu and friends). The
-// golden tests in model_test.go compare them against the Python strings.
+// Keep callback values stable when updating display labels.
 package bot
 
 import (
@@ -137,8 +133,17 @@ func MainMenu() Screen {
 	}}
 }
 
+const ruleGuide = `📱 <b>手机直连</b> · <code>direct</code>
+手机直接访问，网站看到当前网络的出口 IP。
+🖥 <b>服务器直出</b> · <code>proxy:DIRECT</code>
+经网关从服务器访问，网站看到服务器 IP。
+🔄 <b>跟随默认出口</b> · <code>proxy</code>
+经网关使用默认出口。手写 FINAL 指定节点时，以该节点为准。
+🚫 <b>拒绝连接</b> · <code>block</code>
+也可选择已添加的节点，固定从该节点访问。`
+
 func RulesMenuText() string {
-	return "📑 <b>分流管理</b>：按域名把代理流量分到不同出口 / 直连 / 拒绝。"
+	return "📑 <b>分流管理</b>\n\n" + ruleGuide
 }
 
 func RulesMenu() Screen {
@@ -229,7 +234,7 @@ func ExitsMenu(names []string, current string) Screen {
 	for _, name := range names {
 		label := name
 		if name == "local" {
-			label = "本机直出"
+			label = "服务器直出"
 		}
 		mark := "○"
 		if name == current {
@@ -302,7 +307,7 @@ func ExitDetailMenu(name, current string) Screen {
 }
 
 // ExitDeleteConfirmMenu is the delete confirmation (5gpn-next
-// showEgressInfo: "若它是默认出口，自动回落本机直出").
+// showEgressInfo: "若它是默认出口，自动回落服务器直出").
 func ExitDeleteConfirmMenu(name string) Screen {
 	return Screen{Rows: [][]Button{
 		{{Text: "确认删除", Data: "exit_delete_yes:" + name}},
@@ -372,8 +377,37 @@ func RuleTypeMenu() Screen {
 	return Screen{Rows: rows}
 }
 
-// RuleTargetButtons is tgbot.py _rule_target_buttons(prefix): exit
-// targets in rows of 3, then direct / block, then back to rules:add.
+// Both rule flows use the same actions for rendering and callback validation.
+var ruleActions = []Button{
+	{Text: "📱 手机直连", Data: "direct"},
+	{Text: "🖥 服务器直出", Data: "proxy:DIRECT"},
+	{Text: "🔄 跟随默认出口", Data: "proxy"},
+	{Text: "🚫 拒绝连接", Data: "block"},
+}
+
+func ruleTargetLabel(target string) string {
+	for _, item := range ruleActions {
+		if strings.EqualFold(item.Data, target) {
+			return item.Text
+		}
+	}
+	return target
+}
+
+func validRuleTarget(target string, exits []string) bool {
+	for _, item := range ruleActions {
+		if item.Data == target {
+			return true
+		}
+	}
+	for _, name := range exits {
+		if name == target {
+			return true
+		}
+	}
+	return false
+}
+
 func RuleTargetButtons(prefix string, targets []string) Screen {
 	var rows [][]Button
 	var row []Button
@@ -387,10 +421,13 @@ func RuleTargetButtons(prefix string, targets []string) Screen {
 	if len(row) > 0 {
 		rows = append(rows, row)
 	}
-	rows = append(rows, []Button{
-		{Text: "🌍 直连", Data: prefix + ":direct"},
-		{Text: "🚫 拒绝", Data: prefix + ":block"},
-	})
+	for i, item := range ruleActions {
+		if i%2 == 0 {
+			rows = append(rows, []Button{})
+		}
+		item.Data = prefix + ":" + item.Data
+		rows[len(rows)-1] = append(rows[len(rows)-1], item)
+	}
 	rows = append(rows, []Button{{Text: "« 返回", Data: "rules:add"}})
 	return Screen{Rows: rows}
 }
@@ -414,14 +451,14 @@ func AppStatuses(cfg config.Config) []manage.AppStatus {
 }
 
 // AppEgressDisplay renders one app egress the way the Manager does:
-// "" is follow-default, DIRECT is 本机直出, a named exit shows its
+// "" is follow-default, DIRECT is 服务器直出, a named exit shows its
 // display name (or its name).
 func AppEgressDisplay(cfg config.Config, egress string) string {
 	switch egress {
 	case "":
-		return "跟随默认"
+		return "跟随默认出口"
 	case "DIRECT":
-		return "本机直出"
+		return "服务器直出"
 	}
 	for _, e := range cfg.Egress {
 		if e.Name == egress {
@@ -437,7 +474,7 @@ func AppEgressDisplay(cfg config.Config, egress string) string {
 // AppEgressChoicesFromConfig is the no-Manager fallback for the
 // AppEgressChoices op: DIRECT first, then the named exits.
 func AppEgressChoicesFromConfig(cfg config.Config) [][2]string {
-	out := [][2]string{{"DIRECT", "本机直出"}}
+	out := [][2]string{{"DIRECT", "服务器直出"}}
 	for _, e := range cfg.Egress {
 		if e.Name == "" || e.Name == "DIRECT" {
 			continue
@@ -454,7 +491,7 @@ func AppEgressChoicesFromConfig(cfg config.Config) [][2]string {
 // which would hand the phone the real IP.
 func AppEgressMeaning(egress, display string) string {
 	if egress == "DIRECT" {
-		return "经网关、由网关本机直出，网站看到服务器 IP"
+		return "服务器直出，网站看到服务器 IP"
 	}
 	if egress == "" {
 		return "跟随默认出口"
@@ -494,7 +531,7 @@ func AppsScreen(cfg config.Config) Screen {
 // rules menu. The egress of a set app is NOT appended to its button
 // — it is already listed in the panel text above ("已单独设置 … →
 // …"), and appending it makes the button text overflow
-// ("ChatGPT · 本机直…" — Telegram truncates the button).
+// ("ChatGPT · 服务器直…" — Telegram truncates the button).
 func AppsScreenFromStatuses(list []manage.AppStatus) Screen {
 	var rows [][]Button
 	row := []Button{}
@@ -524,7 +561,7 @@ func AppDetailScreen(st manage.AppStatus, choices [][2]string, notice string) Sc
 	var b strings.Builder
 	b.WriteString("<b>" + st.Name + "</b>\n\n")
 	if st.Egress == "" {
-		b.WriteString("<b>当前出口</b>　跟随默认\n")
+		b.WriteString("<b>当前出口</b>　跟随默认出口\n")
 	} else {
 		b.WriteString("<b>当前出口</b>　" + st.EgressDisplay + "\n")
 		b.WriteString(AppEgressMeaning(st.Egress, st.EgressDisplay) + "\n")
@@ -551,9 +588,9 @@ func AppDetailScreen(st manage.AppStatus, choices [][2]string, notice string) Sc
 // are the AppEgressChoices pairs (DIRECT first, then named exits);
 // the follow-default choice is prepended here. The current choice
 // is marked ●. Callback values are the egress names ("-" for
-// follow-default, "DIRECT" for 本机直出).
+// follow-default, "DIRECT" for 服务器直出).
 func AppTargetsMenu(key, current string, choices [][2]string) Screen {
-	all := append([][2]string{{"", "跟随默认"}}, choices...)
+	all := append([][2]string{{"", "跟随默认出口"}}, choices...)
 	var rows [][]Button
 	var row []Button
 	for _, c := range all {
@@ -611,7 +648,11 @@ func ExitsScreen(cfg config.Config) Screen {
 		if e.Name == def || (e.Name == "DIRECT" && def == "local") {
 			mark = "●"
 		}
-		row = append(row, Button{Text: mark + " " + e.Name, Data: "exit:" + e.Name})
+		label := e.Name
+		if label == "DIRECT" {
+			label = "服务器直出"
+		}
+		row = append(row, Button{Text: mark + " " + label, Data: "exit:" + e.Name})
 		if len(row) == 2 {
 			rows = append(rows, row)
 			row = nil
