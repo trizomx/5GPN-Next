@@ -51,6 +51,7 @@ jobs:
           VERSION: ${{ steps.pin.outputs.version }}
         run: |
           set -euo pipefail
+          go test ./internal/bot -run ^TestBotRulesNamedDefaultExit$ -count=1
           go test ./internal/dns ./internal/config
           mkdir -p dist
           for arch in amd64 arm64; do

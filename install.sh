@@ -59,7 +59,7 @@ set -euo pipefail
 # was built. Do NOT follow "latest": the self-update backend keys
 # off tags, and latest can move under the user.
 VERSION="1.2.28"
-COMMIT="d275d722ca269f34b3f0dee58e19694f0ddc5818"
+COMMIT="78029a368cc066cf22f52646b2ece6b149b8531b"
 REPO="trizomx/5GPN-Next"
 
 SRC_DIR="${PGW_SRC_DIR:-/opt/5gpn-source}"
