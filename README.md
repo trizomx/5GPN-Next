@@ -10,7 +10,7 @@
 
 在控制中心轻点磁贴，手动切换自建 5GPN 和腾讯 `dot.pub`。长按可修改两档，也可以把熄灭档改为「自动」。支持 Android 10 及以上，需要电脑 ADB 一次性授权。仅使用系统专用 DNS 时可以跳过安装。
 
-**0.1.5 测试版** · [下载 APK](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.5/5GPN-Tile-0.1.5.apk) · [设置、权限和故障恢复](android/5gpn-tile/) · [全部磁贴版本](android/5gpn-tile/#版本记录)
+**0.1.6 测试版** · [下载 APK](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.6/5GPN-Tile-0.1.6.apk) · [设置、权限和故障恢复](android/5gpn-tile/) · [全部磁贴版本](android/5gpn-tile/#版本记录)
 
 ## 上游项目 5GPN-X
 

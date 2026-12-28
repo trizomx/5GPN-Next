@@ -1,8 +1,8 @@
-# 5GPN DNS 磁贴 0.1.5 Mono
+# 5GPN DNS 磁贴 0.1.6 Mono
 
 独立的 Android 10+ 手动开关。本地测试签名包位于 dist/5GPN-Tile-debug.apk。无需 Root，不联网，不监听切网。只在手动操作时修改系统全局专用 DNS。没有自动故障回退。
 
-**0.1.5 测试版** · [下载 APK](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.5/5GPN-Tile-0.1.5.apk) · [磁贴源码 ZIP](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.5/5GPN-Tile-0.1.5-source.zip) · [SHA-256 校验文件](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.5/SHA256SUMS)
+**0.1.6 测试版** · [下载 APK](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.6/5GPN-Tile-0.1.6.apk) · [磁贴源码 ZIP](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.6/5GPN-Tile-0.1.6-source.zip) · [SHA-256 校验文件](https://github.com/trizomx/5GPN-Next/releases/download/tile-v0.1.6/SHA256SUMS)
 
 原始安装包使用本地调试签名。校验值和签名信息见下方。自行构建的 APK 使用你的本地密钥，签名不同时无法直接覆盖安装。
 
@@ -31,7 +31,7 @@ adb shell pm revoke io.github.trizomx.dnstile android.permission.WRITE_SECURE_SE
 
 ## 下载校验
 
-下载 APK、磁贴源码 ZIP 和 SHA256SUMS 到同一目录，在该目录运行 `shasum -a 256 -c SHA256SUMS`。六个历史版本的签名证书 SHA-256 指纹相同。
+下载 APK、磁贴源码 ZIP 和 SHA256SUMS 到同一目录，在该目录运行 `shasum -a 256 -c SHA256SUMS`。七个版本的签名证书 SHA-256 指纹相同。
 
 ```text
 3c2dd419055b858d964bb63e6ad55604ebae0c181f25e470788b1feaf599fefd
@@ -43,7 +43,9 @@ adb shell pm revoke io.github.trizomx.dnstile android.permission.WRITE_SECURE_SE
 
 旧版 0.1.0 在隔离的 Android 17 模拟器上以 dns.quad9.net 代替尚未部署的 5GPN 域名。确认保存不切换，点亮和熄灭分别写入指定域名与 dot.pub，进程回收后可以切换，长按磁贴打开配置，熄灭档改为自动后写入 opportunistic，撤权后点击打开授权说明。未测试真实专网连通性、腾讯服务可达性或澎湃 OS 1 真机。
 
-## 0.1.5 使用说明
+## 0.1.6 使用说明
+
+设置页打开或恢复时会将当前桌面图标同步到最近任务。部分系统可能仍显示应用默认图标。尚未在澎湃 OS 真机验证。
 
 首次未授权打开设置，右上角的待授权气泡会自动展开，位于标题右侧。点「查看步骤和命令」打开圆角弹窗，点「待授权」折叠或展开气泡。复制命令会写入手机剪贴板，需要在电脑终端执行。授权后回到设置，说明自动隐藏。
 
@@ -57,6 +59,7 @@ adb shell pm revoke io.github.trizomx.dnstile android.permission.WRITE_SECURE_SE
 
 | 下载 | 主要变化 |
 | --- | --- |
+| [0.1.6](https://github.com/trizomx/5GPN-Next/releases/tag/tile-v0.1.6) | 最近任务图标跟随桌面黑白图标设置。 |
 | [0.1.5](https://github.com/trizomx/5GPN-Next/releases/tag/tile-v0.1.5) | 将授权气泡移到标题右侧，支持查看步骤和复制命令，更新圆角确认框。 |
 | [0.1.4](https://github.com/trizomx/5GPN-Next/releases/tag/tile-v0.1.4) | 适配透明状态栏，调整图标切换时机，增加可展开的授权说明。 |
 | [0.1.3](https://github.com/trizomx/5GPN-Next/releases/tag/tile-v0.1.3) | 允许手动选择黑底白字或白底黑字的桌面图标。 |
