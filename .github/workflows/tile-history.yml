@@ -1,0 +1,38 @@
+name: Publish Android tile 0.1.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tile-history.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'trizomx/5GPN-Next' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Publish verified test builds in order without changing the server release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version commit apk_id zip_id apk_hash zip_hash note; do
+            tag="tile-v$version"
+            apk="5GPN-Tile-$version.apk"
+            zip="5GPN-Tile-$version-source.zip"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$apk_id" > "$apk"
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$zip_id" > "$zip"
+            printf '%s  %s\n' "$apk_hash" "$apk" "$zip_hash" "$zip" > SHA256SUMS
+            sha256sum -c SHA256SUMS
+            if gh release view "$tag" >/dev/null 2>&1; then
+              test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$commit"
+              continue
+            fi
+            printf '%s\n\n%s\n\n%s\n' "$note" 'Android 10+ 可选扩展。原始调试签名测试包，安装前可用 SHA256SUMS 核对。需要通过 ADB 授予 WRITE_SECURE_SETTINGS，此权限可修改 DNS 以外的系统设置。' "仅磁贴源码请下载 $zip。[本版代码](https://github.com/$GH_REPO/tree/$commit/android/5gpn-tile)" > notes.md
+            gh release create "$tag" --target "$commit" --prerelease --latest=false --title "5GPN Tile $version · Android" --notes-file notes.md "$apk" "$zip" SHA256SUMS
+          done <<'VERSIONS'
+          0.1.6 453e4615a463597e946ea7bc69bc658be06760b4 96522e144b92566f71eb417f2d33163738197c60 3e2f0b16d6368fc945b2ba7f7649fe295062e917 bb61aab2942a6980fce65d3d88ab4956f9637bd5b6f76c0081d50d42191da754 1faf5cb7afa6ddfa22e7e11d064f3c4183d6ed247e8c2431c743c7cfe506d4b3 设置页打开或恢复时同步最近任务图标，沿用桌面黑白选择。部分系统可能仍显示默认图标，尚未在澎湃 OS 真机验证。
+          VERSIONS
